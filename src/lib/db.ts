@@ -461,6 +461,14 @@ export async function loadDb(): Promise<Database> {
   };
 }
 
+export async function incrementInvitationViews(id: string, views: number): Promise<void> {
+  const supabase = getSupabaseAdmin();
+  const { error } = await supabase.from('invitations').update({ views }).eq('id', id);
+  if (error) {
+    console.error('[supabase:invitations] failed to increment views:', error.message);
+  }
+}
+
 export async function saveDb(data: Database): Promise<void> {
   await ensureInitialized();
   const supabase = getSupabaseAdmin();

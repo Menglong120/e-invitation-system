@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { loadDb, saveDb } from '@/lib/db';
+import { incrementInvitationViews, loadDb } from '@/lib/db';
 import { createSeedData } from '@/lib/seedData';
 
 export async function GET(_req: Request, { params }: { params: Promise<{ slug: string }> }) {
@@ -15,7 +15,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
       );
     }
     inv.views = (inv.views || 0) + 1;
-    await saveDb(db);
+    await incrementInvitationViews(inv.id, inv.views);
     const template = db.templates.find((t) => t.id === inv.templateId) || db.templates[0];
     return NextResponse.json({ invitation: inv, template, settings: db.settings });
   }
