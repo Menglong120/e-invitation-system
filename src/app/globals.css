@@ -1,0 +1,79 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-khmer-sans: var(--font-kantumruy), "Kantumruy Pro", "Noto Sans Khmer", system-ui, sans-serif;
+    --font-khmer-display: var(--font-moul), "Moul", Georgia, serif;
+    --font-latin-script: var(--font-pinyon), "Pinyon Script", cursive;
+    --brand-burgundy: #7A1C24;
+    --brand-burgundy-dark: #5C1219;
+    --brand-gold: #C9A25B;
+    --brand-cream: #FDFBF8;
+  }
+
+  body {
+    font-family: var(--font-khmer-sans);
+    background-color: var(--brand-cream);
+    color: #1F1A17;
+    line-height: 1.7;
+  }
+}
+
+.font-khmer-display {
+  font-family: var(--font-khmer-display);
+  line-height: 1.5;
+}
+
+.font-script {
+  font-family: var(--font-latin-script);
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes sealPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(201, 162, 91, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 14px rgba(201, 162, 91, 0);
+  }
+}
+
+@keyframes shimmerSweep {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 5.5s ease-in-out infinite;
+}
+
+.animate-seal-pulse {
+  animation: sealPulse 2.4s ease-in-out infinite;
+}
+
+.btn-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  transform: translateX(-120%);
+  animation: shimmerSweep 3.2s ease-in-out infinite;
+}
