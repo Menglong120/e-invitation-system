@@ -1,6 +1,5 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { NextResponse } from 'next/server';
+import { getSupabaseAdmin } from '@/lib/supabase/server';
 
 const ALLOWED_IMAGE_TYPES: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -20,8 +19,60 @@ const ALLOWED_AUDIO_TYPES: Record<string, string> = {
   'audio/webm': 'webm',
 };
 
+const EXT_TO_MIME: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  mp3: 'audio/mpeg',
+  m4a: 'audio/mp4',
+  wav: 'audio/wav',
+  ogg: 'audio/ogg',
+  webm: 'audio/webm',
+};
+
+const ALLOWED_MIME_TYPES = Array.from(
+  new Set([...Object.keys(ALLOWED_IMAGE_TYPES), ...Object.keys(ALLOWED_AUDIO_TYPES)])
+);
+
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10MB
 const MAX_AUDIO_BYTES = 15 * 1024 * 1024; // 15MB
+
+const globalForStorage = globalThis as unknown as {
+  __supabaseBucketReady?: Record<string, Promise<void>>;
+};
+
+async function ensurePublicBucket(bucketName: string): Promise<void> {
+  if (!globalForStorage.__supabaseBucketReady) {
+    globalForStorage.__supabaseBucketReady = {};
+  }
+
+  if (!globalForStorage.__supabaseBucketReady[bucketName]) {
+    globalForStorage.__supabaseBucketReady[bucketName] = (async () => {
+      try {
+        const supabase = getSupabaseAdmin();
+        const { data: existing, error: getErr } = await supabase.storage.getBucket(bucketName);
+        if (existing && !getErr) return;
+
+        const { error: createErr } = await supabase.storage.createBucket(bucketName, {
+          public: true,
+          fileSizeLimit: MAX_AUDIO_BYTES,
+          allowedMimeTypes: ALLOWED_MIME_TYPES,
+        });
+        // Ignore "already exists" race condition
+        if (createErr && !/already exists/i.test(createErr.message)) {
+          throw new Error(createErr.message);
+        }
+      } catch (err) {
+        delete globalForStorage.__supabaseBucketReady?.[bucketName];
+        throw err;
+      }
+    })();
+  }
+
+  return globalForStorage.__supabaseBucketReady[bucketName];
+}
 
 export async function POST(req: Request) {
   try {
@@ -35,7 +86,7 @@ export async function POST(req: Request) {
     const imageExt = ALLOWED_IMAGE_TYPES[file.type];
     const audioExt =
       ALLOWED_AUDIO_TYPES[file.type] ||
-      (/\.(mp3|m4a|wav|ogg)$/i.test(file.name)
+      (/\.(mp3|m4a|wav|ogg|webm)$/i.test(file.name)
         ? file.name.split('.').pop()?.toLowerCase()
         : undefined);
 
@@ -57,19 +108,44 @@ export async function POST(req: Request) {
       );
     }
 
-    const uploadsDir = path.join(process.cwd(), 'public', 'uploads');
-    if (!fs.existsSync(uploadsDir)) {
-      fs.mkdirSync(uploadsDir, { recursive: true });
-    }
+    const bucketName = (process.env.SUPABASE_STORAGE_BUCKET || 'uploads').trim();
+    await ensurePublicBucket(bucketName);
 
+    const folder = isAudio ? 'audio' : 'images';
     const prefix = isAudio ? 'audio' : 'img';
     const filename = `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-    const filePath = path.join(uploadsDir, filename);
-    const bytes = Buffer.from(await file.arrayBuffer());
-    fs.writeFileSync(filePath, bytes);
+    const objectPath = `${folder}/${filename}`;
+    const contentType =
+      (file.type && ALLOWED_MIME_TYPES.includes(file.type) ? file.type : EXT_TO_MIME[ext]) ||
+      'application/octet-stream';
 
-    return NextResponse.json({ url: `/uploads/${filename}`, kind: isAudio ? 'audio' : 'image' }, { status: 201 });
-  } catch {
+    const bytes = Buffer.from(await file.arrayBuffer());
+    const supabase = getSupabaseAdmin();
+
+    const { error: uploadErr } = await supabase.storage
+      .from(bucketName)
+      .upload(objectPath, bytes, {
+        contentType,
+        cacheControl: '31536000',
+        upsert: false,
+      });
+
+    if (uploadErr) {
+      console.error('[upload] Supabase Storage upload failed:', uploadErr.message);
+      return NextResponse.json(
+        { error: 'មិនអាចផ្ទុកឡើងឯកសារទៅ Supabase Storage បានទេ' },
+        { status: 500 }
+      );
+    }
+
+    const { data: publicUrlData } = supabase.storage.from(bucketName).getPublicUrl(objectPath);
+
+    return NextResponse.json(
+      { url: publicUrlData.publicUrl, kind: isAudio ? 'audio' : 'image' },
+      { status: 201 }
+    );
+  } catch (err) {
+    console.error('[upload] Unexpected upload error:', err);
     return NextResponse.json({ error: 'មិនអាចផ្ទុកឡើងឯកសារបានទេ' }, { status: 500 });
   }
 }

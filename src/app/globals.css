@@ -2,6 +2,9 @@
 
 @layer base {
   :root {
+    --font-kantumruy: "Kantumruy Pro";
+    --font-moul: "Moul";
+    --font-pinyon: "Pinyon Script";
     --font-khmer-sans: var(--font-kantumruy), "Kantumruy Pro", "Noto Sans Khmer", system-ui, sans-serif;
     --font-khmer-display: var(--font-moul), "Moul", Georgia, serif;
     --font-latin-script: var(--font-pinyon), "Pinyon Script", cursive;
