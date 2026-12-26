@@ -241,10 +241,24 @@ export interface AdminUser {
   name: string;
 }
 
+export interface TelegramAuthPayload {
+  id: number | string;
+  first_name: string;
+  last_name?: string;
+  username?: string;
+  photo_url?: string;
+  auth_date: number | string;
+  hash: string;
+}
+
 export interface UserAccount {
   id: string;
   name: string;
-  email: string;
+  phone: string;
+  email?: string;
+  telegramId?: string;
+  telegramUsername?: string;
+  telegramPhotoUrl?: string;
   passwordHash: string;
   createdAt: string;
 }
@@ -252,7 +266,10 @@ export interface UserAccount {
 export interface PublicUser {
   id: string;
   name: string;
-  email: string;
+  phone: string;
+  telegramId?: string;
+  telegramUsername?: string;
+  telegramPhotoUrl?: string;
   createdAt: string;
 }
 

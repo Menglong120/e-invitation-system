@@ -7,6 +7,7 @@ import type {
   PricingPlan,
   PublicUser,
   SiteSettings,
+  TelegramAuthPayload,
   WeddingGuide,
   WeddingTemplate,
   Wish,
@@ -121,13 +122,18 @@ export const api = {
     request<{ ok: boolean }>(`/api/guests/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
   // User Auth
-  authRegister: (payload: { name: string; email: string; password: string }) =>
+  authRegister: (payload: { name: string; phone: string; password: string }) =>
     request<{ token: string; user: PublicUser }>('/api/auth/register', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  authLogin: (payload: { email: string; password: string }) =>
+  authLogin: (payload: { phone: string; password: string }) =>
     request<{ token: string; user: PublicUser }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  authTelegram: (payload: TelegramAuthPayload) =>
+    request<{ token: string; user: PublicUser }>('/api/auth/telegram', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),

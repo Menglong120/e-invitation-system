@@ -1,20 +1,19 @@
 import crypto from 'node:crypto';
-import { Pool, type PoolClient } from 'pg';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
   Database,
   FaqItem,
   Guest,
   Invitation,
   PricingPlan,
+  PublicUser,
   SiteSettings,
   UserAccount,
   WeddingGuide,
   WeddingTemplate,
 } from '@/types';
 import { createSeedData } from './seedData';
-
-const DATABASE_URL =
-  process.env.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/khmer_einv';
+import { getSupabaseAdmin } from './supabase/server';
 
 const AUTH_SECRET = process.env.AUTH_SECRET || 'khmer-e-invitation-change-me-in-prod';
 
@@ -28,347 +27,266 @@ interface AdminSession {
 interface UserSession {
   role: 'user';
   id: string;
-  email: string;
+  phone: string;
   name: string;
+  telegramUsername?: string;
   exp: number;
 }
 
-const globalForPg = globalThis as unknown as {
-  __pgPool?: Pool;
-  __pgInitialized?: Promise<void>;
+const globalForDb = globalThis as unknown as {
+  __supabaseInitialized?: Promise<void>;
+  __supabaseSaveQueue?: Promise<void>;
 };
 
-export function getPool(): Pool {
-  if (!globalForPg.__pgPool) {
-    globalForPg.__pgPool = new Pool({
-      connectionString: DATABASE_URL,
-      max: 10,
-    });
+async function syncTable(
+  supabase: SupabaseClient,
+  table: string,
+  rows: Array<Record<string, unknown>>
+): Promise<void> {
+  const { data: existing, error: fetchErr } = await supabase.from(table).select('id');
+  if (fetchErr) {
+    throw new Error(`[supabase:${table}] failed to read existing ids: ${fetchErr.message}`);
   }
-  return globalForPg.__pgPool;
+
+  const nextIds = new Set(rows.map((r) => String(r.id)));
+  const removedIds = (existing || [])
+    .map((r) => String((r as { id: string }).id))
+    .filter((id) => !nextIds.has(id));
+
+  if (removedIds.length > 0) {
+    const { error: delErr } = await supabase.from(table).delete().in('id', removedIds);
+    if (delErr) {
+      throw new Error(`[supabase:${table}] failed to delete removed rows: ${delErr.message}`);
+    }
+  }
+
+  if (rows.length > 0) {
+    const { error: upsertErr } = await supabase.from(table).upsert(rows, { onConflict: 'id' });
+    if (upsertErr) {
+      throw new Error(`[supabase:${table}] failed to upsert rows: ${upsertErr.message}`);
+    }
+  }
 }
 
-const SCHEMA_SQL = `
-CREATE TABLE IF NOT EXISTS admin_users (
-  id INTEGER PRIMARY KEY DEFAULT 1,
-  email TEXT NOT NULL,
-  password_hash TEXT NOT NULL,
-  name TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS users (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  email TEXT NOT NULL UNIQUE,
-  password_hash TEXT NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE TABLE IF NOT EXISTS site_settings (
-  id INTEGER PRIMARY KEY DEFAULT 1,
-  data JSONB NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS templates (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  category TEXT NOT NULL,
-  description TEXT NOT NULL DEFAULT '',
-  tags JSONB NOT NULL DEFAULT '[]'::jsonb,
-  is_new BOOLEAN NOT NULL DEFAULT FALSE,
-  is_popular BOOLEAN NOT NULL DEFAULT FALSE,
-  is_active BOOLEAN NOT NULL DEFAULT TRUE,
-  palette JSONB NOT NULL,
-  font_style TEXT NOT NULL DEFAULT 'moul',
-  seal_text TEXT NOT NULL DEFAULT '♥',
-  sort_order INTEGER NOT NULL DEFAULT 0
-);
-
-CREATE TABLE IF NOT EXISTS invitations (
-  id TEXT PRIMARY KEY,
-  slug TEXT NOT NULL UNIQUE,
-  template_id TEXT NOT NULL,
-  envelope_image TEXT,
-  design JSONB,
-  music JSONB,
-  status TEXT NOT NULL DEFAULT 'trial',
-  cover_mode TEXT DEFAULT 'frame',
-  couple_photo_url TEXT,
-  agenda JSONB DEFAULT '[]'::jsonb,
-  is_bilingual BOOLEAN NOT NULL DEFAULT TRUE,
-  secondary_language TEXT NOT NULL DEFAULT 'English',
-  groom_name TEXT NOT NULL,
-  bride_name TEXT NOT NULL,
-  groom_parents TEXT NOT NULL DEFAULT '',
-  bride_parents TEXT NOT NULL DEFAULT '',
-  wedding_date TEXT NOT NULL,
-  ceremony_time TEXT NOT NULL DEFAULT '',
-  reception_time TEXT NOT NULL DEFAULT '',
-  venue_name TEXT NOT NULL DEFAULT '',
-  venue_address TEXT NOT NULL DEFAULT '',
-  map_url TEXT NOT NULL DEFAULT '',
-  love_story TEXT NOT NULL DEFAULT '',
-  greeting_message TEXT NOT NULL DEFAULT '',
-  photos JSONB NOT NULL DEFAULT '[]'::jsonb,
-  gift_box JSONB NOT NULL DEFAULT '{}'::jsonb,
-  rsvp_questions JSONB NOT NULL DEFAULT '{}'::jsonb,
-  wishes JSONB NOT NULL DEFAULT '[]'::jsonb,
-  views INTEGER NOT NULL DEFAULT 0,
-  owner_email TEXT NOT NULL DEFAULT '',
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE TABLE IF NOT EXISTS guests (
-  id TEXT PRIMARY KEY,
-  invitation_id TEXT NOT NULL REFERENCES invitations(id) ON DELETE CASCADE,
-  name TEXT NOT NULL,
-  group_name TEXT NOT NULL DEFAULT 'ទូទៅ',
-  greeting TEXT NOT NULL DEFAULT '',
-  status TEXT NOT NULL DEFAULT 'pending',
-  party_size INTEGER NOT NULL DEFAULT 1,
-  need_shuttle BOOLEAN NOT NULL DEFAULT FALSE,
-  meal_notes TEXT NOT NULL DEFAULT '',
-  song_request TEXT NOT NULL DEFAULT '',
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE INDEX IF NOT EXISTS idx_guests_invitation_id ON guests(invitation_id);
-
-CREATE TABLE IF NOT EXISTS pricing_plans (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  price TEXT NOT NULL,
-  local_price TEXT NOT NULL DEFAULT '',
-  period TEXT NOT NULL DEFAULT '',
-  badge TEXT NOT NULL DEFAULT '',
-  highlighted BOOLEAN NOT NULL DEFAULT FALSE,
-  is_active BOOLEAN NOT NULL DEFAULT TRUE,
-  features JSONB NOT NULL DEFAULT '[]'::jsonb,
-  sort_order INTEGER NOT NULL DEFAULT 0
-);
-
-CREATE TABLE IF NOT EXISTS faqs (
-  id TEXT PRIMARY KEY,
-  question TEXT NOT NULL,
-  answer TEXT NOT NULL,
-  is_active BOOLEAN NOT NULL DEFAULT TRUE,
-  sort_order INTEGER NOT NULL DEFAULT 0
-);
-
-CREATE TABLE IF NOT EXISTS wedding_guides (
-  id TEXT PRIMARY KEY,
-  title TEXT NOT NULL,
-  read_time TEXT NOT NULL DEFAULT '',
-  category TEXT NOT NULL DEFAULT '',
-  summary TEXT NOT NULL DEFAULT '',
-  is_active BOOLEAN NOT NULL DEFAULT TRUE,
-  sort_order INTEGER NOT NULL DEFAULT 0
-);
-`;
-
-async function writeFullDatabase(client: PoolClient, data: Database): Promise<void> {
-  await client.query(
-    `INSERT INTO admin_users (id, email, password_hash, name)
-     VALUES (1, $1, $2, $3)
-     ON CONFLICT (id) DO UPDATE
-     SET email = EXCLUDED.email, password_hash = EXCLUDED.password_hash, name = EXCLUDED.name`,
-    [data.admin.email, data.admin.passwordHash, data.admin.name]
+async function writeFullDatabase(supabase: SupabaseClient, data: Database): Promise<void> {
+  const { error: adminErr } = await supabase.from('admin_users').upsert(
+    {
+      id: 1,
+      email: data.admin.email,
+      password_hash: ensurePasswordHashed(data.admin.passwordHash),
+      name: data.admin.name,
+    },
+    { onConflict: 'id' }
   );
+  if (adminErr) {
+    throw new Error(`[supabase:admin_users] upsert failed: ${adminErr.message}`);
+  }
 
-  await client.query(
-    `INSERT INTO site_settings (id, data)
-     VALUES (1, $1::jsonb)
-     ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data`,
-    [JSON.stringify(data.settings)]
+  const { error: settingsErr } = await supabase.from('site_settings').upsert(
+    {
+      id: 1,
+      data: data.settings,
+    },
+    { onConflict: 'id' }
   );
+  if (settingsErr) {
+    throw new Error(`[supabase:site_settings] upsert failed: ${settingsErr.message}`);
+  }
 
   // Sync users
-  await client.query('DELETE FROM users');
-  for (const u of data.users || []) {
-    await client.query(
-      `INSERT INTO users (id, name, email, password_hash, created_at)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [u.id, u.name, u.email, u.passwordHash, u.createdAt || new Date().toISOString()]
-    );
-  }
+  const userRows = (data.users || []).map((u) => ({
+    id: u.id,
+    name: u.name,
+    phone: u.phone ? normalizePhone(u.phone) : null,
+    email: u.email || null,
+    telegram_id: u.telegramId || null,
+    telegram_username: u.telegramUsername || null,
+    telegram_photo_url: u.telegramPhotoUrl || null,
+    password_hash: ensurePasswordHashed(u.passwordHash),
+    created_at: u.createdAt || new Date().toISOString(),
+  }));
+  await syncTable(supabase, 'users', userRows);
 
   // Sync templates
-  await client.query('DELETE FROM templates');
-  for (let i = 0; i < data.templates.length; i++) {
-    const t = data.templates[i];
-    await client.query(
-      `INSERT INTO templates
-       (id, name, category, description, tags, is_new, is_popular, is_active, palette, font_style, seal_text, sort_order)
-       VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9::jsonb,$10,$11,$12)`,
-      [
-        t.id,
-        t.name,
-        t.category,
-        t.description || '',
-        JSON.stringify(t.tags || []),
-        Boolean(t.isNew),
-        Boolean(t.isPopular),
-        Boolean(t.isActive),
-        JSON.stringify(t.palette),
-        t.fontStyle || 'moul',
-        t.sealText || '♥',
-        i,
-      ]
-    );
+  const templateRows = data.templates.map((t, i) => ({
+    id: t.id,
+    name: t.name,
+    category: t.category,
+    description: t.description || '',
+    tags: t.tags || [],
+    is_new: Boolean(t.isNew),
+    is_popular: Boolean(t.isPopular),
+    is_active: Boolean(t.isActive),
+    palette: t.palette,
+    font_style: t.fontStyle || 'moul',
+    seal_text: t.sealText || '♥',
+    sort_order: i,
+  }));
+  await syncTable(supabase, 'templates', templateRows);
+
+  // Sync invitations & guests (respecting guests.invitation_id foreign key)
+  const invIds = new Set(data.invitations.map((inv) => inv.id));
+  const validGuestRows = data.guests
+    .filter((g) => invIds.has(g.invitationId))
+    .map((g) => ({
+      id: g.id,
+      invitation_id: g.invitationId,
+      name: g.name,
+      group_name: g.group || 'ទូទៅ',
+      greeting: g.greeting || '',
+      status: g.status || 'pending',
+      party_size: Number(g.partySize) || 1,
+      need_shuttle: Boolean(g.needShuttle),
+      meal_notes: g.mealNotes || '',
+      song_request: g.songRequest || '',
+      updated_at: g.updatedAt || new Date().toISOString(),
+    }));
+
+  // Remove stale guests first
+  const { data: existingGuests, error: existingGuestsErr } = await supabase
+    .from('guests')
+    .select('id');
+  if (existingGuestsErr) {
+    throw new Error(`[supabase:guests] failed to read existing ids: ${existingGuestsErr.message}`);
+  }
+  const nextGuestIds = new Set(validGuestRows.map((g) => g.id));
+  const removedGuestIds = (existingGuests || [])
+    .map((g) => String((g as { id: string }).id))
+    .filter((id) => !nextGuestIds.has(id));
+  if (removedGuestIds.length > 0) {
+    const { error: delGuestsErr } = await supabase
+      .from('guests')
+      .delete()
+      .in('id', removedGuestIds);
+    if (delGuestsErr) {
+      throw new Error(`[supabase:guests] failed to delete removed rows: ${delGuestsErr.message}`);
+    }
   }
 
-  // Sync invitations & guests
-  await client.query('DELETE FROM guests');
-  await client.query('DELETE FROM invitations');
-  const invIds = new Set<string>();
-  for (const inv of data.invitations) {
-    invIds.add(inv.id);
-    await client.query(
-      `INSERT INTO invitations
-       (id, slug, template_id, envelope_image, design, music, status, cover_mode, couple_photo_url,
-        agenda, is_bilingual, secondary_language, groom_name, bride_name, groom_parents, bride_parents,
-        wedding_date, ceremony_time, reception_time, venue_name, venue_address, map_url, love_story,
-        greeting_message, photos, gift_box, rsvp_questions, wishes, views, owner_email, created_at, updated_at)
-       VALUES
-       ($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,$8,$9,$10::jsonb,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25::jsonb,$26::jsonb,$27::jsonb,$28::jsonb,$29,$30,$31,$32)`,
-      [
-        inv.id,
-        inv.slug,
-        inv.templateId,
-        inv.envelopeImage || null,
-        inv.design ? JSON.stringify(inv.design) : null,
-        inv.music ? JSON.stringify(inv.music) : null,
-        inv.status || 'trial',
-        inv.coverMode || 'frame',
-        inv.couplePhotoUrl || null,
-        JSON.stringify(inv.agenda || []),
-        Boolean(inv.isBilingual),
-        inv.secondaryLanguage || 'English',
-        inv.groomName,
-        inv.brideName,
-        inv.groomParents || '',
-        inv.brideParents || '',
-        inv.weddingDate || '',
-        inv.ceremonyTime || '',
-        inv.receptionTime || '',
-        inv.venueName || '',
-        inv.venueAddress || '',
-        inv.mapUrl || '',
-        inv.loveStory || '',
-        inv.greetingMessage || '',
-        JSON.stringify(inv.photos || []),
-        JSON.stringify(inv.giftBox || {}),
-        JSON.stringify(inv.rsvpQuestions || {}),
-        JSON.stringify(inv.wishes || []),
-        Number(inv.views) || 0,
-        inv.ownerEmail || '',
-        inv.createdAt || new Date().toISOString(),
-        inv.updatedAt || new Date().toISOString(),
-      ]
-    );
+  const invitationRows = data.invitations.map((inv) => ({
+    id: inv.id,
+    slug: inv.slug,
+    template_id: inv.templateId,
+    envelope_image: inv.envelopeImage || null,
+    design: inv.design ?? null,
+    music: inv.music ?? null,
+    status: inv.status || 'trial',
+    cover_mode: inv.coverMode || 'frame',
+    couple_photo_url: inv.couplePhotoUrl || null,
+    agenda: inv.agenda || [],
+    is_bilingual: Boolean(inv.isBilingual),
+    secondary_language: inv.secondaryLanguage || 'English',
+    groom_name: inv.groomName,
+    bride_name: inv.brideName,
+    groom_parents: inv.groomParents || '',
+    bride_parents: inv.brideParents || '',
+    wedding_date: inv.weddingDate || '',
+    ceremony_time: inv.ceremonyTime || '',
+    reception_time: inv.receptionTime || '',
+    venue_name: inv.venueName || '',
+    venue_address: inv.venueAddress || '',
+    map_url: inv.mapUrl || '',
+    love_story: inv.loveStory || '',
+    greeting_message: inv.greetingMessage || '',
+    photos: inv.photos || [],
+    gift_box: inv.giftBox || {},
+    rsvp_questions: inv.rsvpQuestions || {},
+    wishes: inv.wishes || [],
+    views: Number(inv.views) || 0,
+    owner_email: inv.ownerEmail || '',
+    created_at: inv.createdAt || new Date().toISOString(),
+    updated_at: inv.updatedAt || new Date().toISOString(),
+  }));
+  await syncTable(supabase, 'invitations', invitationRows);
+
+  if (validGuestRows.length > 0) {
+    const { error: upsertGuestsErr } = await supabase
+      .from('guests')
+      .upsert(validGuestRows, { onConflict: 'id' });
+    if (upsertGuestsErr) {
+      throw new Error(`[supabase:guests] failed to upsert rows: ${upsertGuestsErr.message}`);
+    }
   }
 
-  for (const g of data.guests) {
-    if (!invIds.has(g.invitationId)) continue;
-    await client.query(
-      `INSERT INTO guests
-       (id, invitation_id, name, group_name, greeting, status, party_size, need_shuttle, meal_notes, song_request, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-      [
-        g.id,
-        g.invitationId,
-        g.name,
-        g.group || 'ទូទៅ',
-        g.greeting || '',
-        g.status || 'pending',
-        Number(g.partySize) || 1,
-        Boolean(g.needShuttle),
-        g.mealNotes || '',
-        g.songRequest || '',
-        g.updatedAt || new Date().toISOString(),
-      ]
-    );
-  }
+  // Sync pricing plans
+  const pricingRows = data.pricing.map((plan, i) => ({
+    id: plan.id,
+    name: plan.name,
+    price: plan.price,
+    local_price: plan.localPrice || '',
+    period: plan.period || '',
+    badge: plan.badge || '',
+    highlighted: Boolean(plan.highlighted),
+    is_active: Boolean(plan.isActive),
+    features: plan.features || [],
+    sort_order: i,
+  }));
+  await syncTable(supabase, 'pricing_plans', pricingRows);
 
-  // Sync pricing
-  await client.query('DELETE FROM pricing_plans');
-  for (let i = 0; i < data.pricing.length; i++) {
-    const plan = data.pricing[i];
-    await client.query(
-      `INSERT INTO pricing_plans (id, name, price, local_price, period, badge, highlighted, is_active, features, sort_order)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10)`,
-      [
-        plan.id,
-        plan.name,
-        plan.price,
-        plan.localPrice || '',
-        plan.period || '',
-        plan.badge || '',
-        Boolean(plan.highlighted),
-        Boolean(plan.isActive),
-        JSON.stringify(plan.features || []),
-        i,
-      ]
-    );
-  }
+  // Sync FAQs
+  const faqRows = data.faqs.map((faq, i) => ({
+    id: faq.id,
+    question: faq.question,
+    answer: faq.answer,
+    is_active: Boolean(faq.isActive),
+    sort_order: i,
+  }));
+  await syncTable(supabase, 'faqs', faqRows);
 
-  // Sync faqs
-  await client.query('DELETE FROM faqs');
-  for (let i = 0; i < data.faqs.length; i++) {
-    const faq = data.faqs[i];
-    await client.query(
-      `INSERT INTO faqs (id, question, answer, is_active, sort_order)
-       VALUES ($1,$2,$3,$4,$5)`,
-      [faq.id, faq.question, faq.answer, Boolean(faq.isActive), i]
-    );
-  }
-
-  // Sync guides
-  await client.query('DELETE FROM wedding_guides');
-  for (let i = 0; i < data.guides.length; i++) {
-    const g = data.guides[i];
-    await client.query(
-      `INSERT INTO wedding_guides (id, title, read_time, category, summary, is_active, sort_order)
-       VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-      [g.id, g.title, g.readTime || '', g.category || '', g.summary || '', Boolean(g.isActive), i]
-    );
-  }
+  // Sync wedding guides
+  const guideRows = data.guides.map((g, i) => ({
+    id: g.id,
+    title: g.title,
+    read_time: g.readTime || '',
+    category: g.category || '',
+    summary: g.summary || '',
+    is_active: Boolean(g.isActive),
+    sort_order: i,
+  }));
+  await syncTable(supabase, 'wedding_guides', guideRows);
 }
 
 async function ensureInitialized(): Promise<void> {
-  if (!globalForPg.__pgInitialized) {
-    globalForPg.__pgInitialized = (async () => {
+  if (!globalForDb.__supabaseInitialized) {
+    globalForDb.__supabaseInitialized = (async () => {
       try {
-        const pool = getPool();
-        await pool.query(SCHEMA_SQL);
-        const { rows } = await pool.query('SELECT COUNT(*)::int AS count FROM site_settings');
-        if ((rows[0]?.count ?? 0) === 0) {
-          const client = await pool.connect();
-          try {
-            await client.query('BEGIN');
-            await writeFullDatabase(client, createSeedData());
-            await client.query('COMMIT');
-          } catch (err) {
-            await client.query('ROLLBACK');
-            throw err;
-          } finally {
-            client.release();
-          }
+        const supabase = getSupabaseAdmin();
+        const autoSeed = process.env.DATABASE_AUTO_SEED?.toLowerCase() !== 'false';
+        if (!autoSeed) return;
+
+        const { count, error } = await supabase
+          .from('site_settings')
+          .select('id', { count: 'exact', head: true });
+
+        if (error) {
+          throw new Error(`[supabase:site_settings] initialization check failed: ${error.message}`);
+        }
+
+        if ((count ?? 0) === 0) {
+          await writeFullDatabase(supabase, createSeedData());
         }
       } catch (err) {
-        // Clear cached promise so next request retries once Postgres is up
-        globalForPg.__pgInitialized = undefined;
+        globalForDb.__supabaseInitialized = undefined;
         throw err;
       }
     })();
   }
-  return globalForPg.__pgInitialized;
+  return globalForDb.__supabaseInitialized;
+}
+
+export async function checkDbHealth(): Promise<void> {
+  const supabase = getSupabaseAdmin();
+  const { error } = await supabase
+    .from('site_settings')
+    .select('id', { count: 'exact', head: true });
+  if (error) {
+    throw new Error(error.message);
+  }
 }
 
 export async function loadDb(): Promise<Database> {
   await ensureInitialized();
-  const pool = getPool();
+  const supabase = getSupabaseAdmin();
 
   const [
     adminRes,
@@ -381,30 +299,53 @@ export async function loadDb(): Promise<Database> {
     faqsRes,
     guidesRes,
   ] = await Promise.all([
-    pool.query('SELECT email, password_hash, name FROM admin_users WHERE id = 1'),
-    pool.query('SELECT id, name, email, password_hash, created_at FROM users ORDER BY created_at DESC'),
-    pool.query('SELECT data FROM site_settings WHERE id = 1'),
-    pool.query('SELECT * FROM templates ORDER BY sort_order ASC'),
-    pool.query('SELECT * FROM invitations ORDER BY created_at DESC'),
-    pool.query('SELECT * FROM guests ORDER BY updated_at DESC'),
-    pool.query('SELECT * FROM pricing_plans ORDER BY sort_order ASC'),
-    pool.query('SELECT * FROM faqs ORDER BY sort_order ASC'),
-    pool.query('SELECT * FROM wedding_guides ORDER BY sort_order ASC'),
+    supabase.from('admin_users').select('email, password_hash, name').eq('id', 1).maybeSingle(),
+    supabase.from('users').select('*').order('created_at', { ascending: false }),
+    supabase.from('site_settings').select('data').eq('id', 1).maybeSingle(),
+    supabase.from('templates').select('*').order('sort_order', { ascending: true }),
+    supabase.from('invitations').select('*').order('created_at', { ascending: false }),
+    supabase.from('guests').select('*').order('updated_at', { ascending: false }),
+    supabase.from('pricing_plans').select('*').order('sort_order', { ascending: true }),
+    supabase.from('faqs').select('*').order('sort_order', { ascending: true }),
+    supabase.from('wedding_guides').select('*').order('sort_order', { ascending: true }),
   ]);
 
-  const seed = createSeedData();
-  const adminRow = adminRes.rows[0];
-  const settingsRow = settingsRes.rows[0];
+  const errors = [
+    ['admin_users', adminRes.error],
+    ['users', usersRes.error],
+    ['site_settings', settingsRes.error],
+    ['templates', templatesRes.error],
+    ['invitations', invRes.error],
+    ['guests', guestsRes.error],
+    ['pricing_plans', pricingRes.error],
+    ['faqs', faqsRes.error],
+    ['wedding_guides', guidesRes.error],
+  ].filter(([, err]) => Boolean(err));
 
-  const users: UserAccount[] = usersRes.rows.map((r) => ({
+  if (errors.length > 0) {
+    const details = errors
+      .map(([table, err]) => `${String(table)}: ${(err as { message: string }).message}`)
+      .join('; ');
+    throw new Error(`Failed to load data from Supabase (${details})`);
+  }
+
+  const seed = createSeedData();
+  const adminRow = adminRes.data;
+  const settingsRow = settingsRes.data;
+
+  const users: UserAccount[] = (usersRes.data || []).map((r) => ({
     id: r.id,
     name: r.name,
-    email: r.email,
+    phone: r.phone || '',
+    email: r.email || undefined,
+    telegramId: r.telegram_id || undefined,
+    telegramUsername: r.telegram_username || undefined,
+    telegramPhotoUrl: r.telegram_photo_url || undefined,
     passwordHash: r.password_hash,
     createdAt: new Date(r.created_at).toISOString(),
   }));
 
-  const templates: WeddingTemplate[] = templatesRes.rows.map((r) => ({
+  const templates: WeddingTemplate[] = (templatesRes.data || []).map((r) => ({
     id: r.id,
     name: r.name,
     category: r.category,
@@ -418,7 +359,7 @@ export async function loadDb(): Promise<Database> {
     sealText: r.seal_text,
   }));
 
-  const invitations: Invitation[] = invRes.rows.map((r) => ({
+  const invitations: Invitation[] = (invRes.data || []).map((r) => ({
     id: r.id,
     slug: r.slug,
     templateId: r.template_id,
@@ -463,7 +404,7 @@ export async function loadDb(): Promise<Database> {
     updatedAt: new Date(r.updated_at).toISOString(),
   }));
 
-  const guests: Guest[] = guestsRes.rows.map((r) => ({
+  const guests: Guest[] = (guestsRes.data || []).map((r) => ({
     id: r.id,
     invitationId: r.invitation_id,
     name: r.name,
@@ -477,7 +418,7 @@ export async function loadDb(): Promise<Database> {
     updatedAt: new Date(r.updated_at).toISOString(),
   }));
 
-  const pricing: PricingPlan[] = pricingRes.rows.map((r) => ({
+  const pricing: PricingPlan[] = (pricingRes.data || []).map((r) => ({
     id: r.id,
     name: r.name,
     price: r.price,
@@ -489,14 +430,14 @@ export async function loadDb(): Promise<Database> {
     features: r.features || [],
   }));
 
-  const faqs: FaqItem[] = faqsRes.rows.map((r) => ({
+  const faqs: FaqItem[] = (faqsRes.data || []).map((r) => ({
     id: r.id,
     question: r.question,
     answer: r.answer,
     isActive: Boolean(r.is_active),
   }));
 
-  const guides: WeddingGuide[] = guidesRes.rows.map((r) => ({
+  const guides: WeddingGuide[] = (guidesRes.data || []).map((r) => ({
     id: r.id,
     title: r.title,
     readTime: r.read_time,
@@ -522,18 +463,12 @@ export async function loadDb(): Promise<Database> {
 
 export async function saveDb(data: Database): Promise<void> {
   await ensureInitialized();
-  const pool = getPool();
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    await writeFullDatabase(client, data);
-    await client.query('COMMIT');
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
+  const supabase = getSupabaseAdmin();
+
+  const previous = globalForDb.__supabaseSaveQueue ?? Promise.resolve();
+  const current = previous.catch(() => {}).then(() => writeFullDatabase(supabase, data));
+  globalForDb.__supabaseSaveQueue = current;
+  return current;
 }
 
 export async function resetDb(): Promise<Database> {
@@ -605,6 +540,10 @@ export function hashPassword(password: string): string {
   return `scrypt:${salt}:${hash}`;
 }
 
+export function ensurePasswordHashed(passwordOrHash: string): string {
+  return passwordOrHash.startsWith('scrypt:') ? passwordOrHash : hashPassword(passwordOrHash);
+}
+
 export function verifyPassword(password: string, stored: string): boolean {
   if (!stored.startsWith('scrypt:')) {
     return password === stored;
@@ -617,12 +556,58 @@ export function verifyPassword(password: string, stored: string): boolean {
   return crypto.timingSafeEqual(derived, expected);
 }
 
-export function createUserSession(user: { id: string; email: string; name: string }): string {
+export function normalizePhone(raw: string): string {
+  const cleaned = String(raw || '')
+    .trim()
+    .replace(/[\s\-().]/g, '');
+  if (!cleaned) return '';
+
+  const hasPlus = cleaned.startsWith('+');
+  const digits = cleaned.replace(/\D/g, '');
+  if (!digits) return '';
+
+  // Normalize Cambodia numbers: 012345678 / 85512345678 / +855012345678 -> +85512345678
+  if (digits.startsWith('8550') && digits.length >= 12) {
+    return `+855${digits.slice(4)}`;
+  }
+  if (digits.startsWith('855') && digits.length >= 11) {
+    return `+${digits}`;
+  }
+  if (!hasPlus && digits.startsWith('0') && digits.length >= 8 && digits.length <= 10) {
+    return `+855${digits.slice(1)}`;
+  }
+  return hasPlus ? `+${digits}` : digits;
+}
+
+export function isValidPhone(raw: string): boolean {
+  const digits = normalizePhone(raw).replace(/\D/g, '');
+  return digits.length >= 8 && digits.length <= 15;
+}
+
+export function toPublicUser(user: UserAccount): PublicUser {
+  return {
+    id: user.id,
+    name: user.name,
+    phone: user.phone || '',
+    telegramId: user.telegramId,
+    telegramUsername: user.telegramUsername,
+    telegramPhotoUrl: user.telegramPhotoUrl,
+    createdAt: user.createdAt,
+  };
+}
+
+export function createUserSession(user: {
+  id: string;
+  phone: string;
+  name: string;
+  telegramUsername?: string;
+}): string {
   return signPayload({
     role: 'user',
     id: user.id,
-    email: user.email,
+    phone: user.phone,
     name: user.name,
+    telegramUsername: user.telegramUsername,
     exp: Date.now() + SESSION_TTL_MS,
   });
 }

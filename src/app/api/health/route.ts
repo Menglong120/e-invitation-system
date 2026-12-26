@@ -1,12 +1,13 @@
 import { NextResponse } from 'next/server';
-import { getPool } from '@/lib/db';
+import { checkDbHealth } from '@/lib/db';
 
 export async function GET() {
   try {
-    await getPool().query('SELECT 1');
+    await checkDbHealth();
     return NextResponse.json({
       ok: true,
-      service: 'sereymongkol-nextjs-postgres',
+      service: 'sereymongkol-nextjs-supabase',
+      provider: 'supabase',
       database: 'connected',
       timestamp: new Date().toISOString(),
     });
@@ -14,9 +15,10 @@ export async function GET() {
     return NextResponse.json(
       {
         ok: false,
-        service: 'sereymongkol-nextjs-postgres',
+        service: 'sereymongkol-nextjs-supabase',
+        provider: 'supabase',
         database: 'disconnected',
-        error: err instanceof Error ? err.message : 'Database connection failed',
+        error: err instanceof Error ? err.message : 'Supabase connection failed',
       },
       { status: 503 }
     );

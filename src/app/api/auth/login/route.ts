@@ -1,34 +1,48 @@
 import { NextResponse } from 'next/server';
-import { createUserSession, loadDb, saveDb, verifyPassword } from '@/lib/db';
+import {
+  createUserSession,
+  hashPassword,
+  loadDb,
+  normalizePhone,
+  saveDb,
+  toPublicUser,
+  verifyPassword,
+} from '@/lib/db';
 
 export async function POST(req: Request) {
   const db = await loadDb();
-  const body = (await req.json().catch(() => ({}))) as { email?: string; password?: string };
-  const email = String(body.email || '').trim().toLowerCase();
+  const body = (await req.json().catch(() => ({}))) as { phone?: string; password?: string };
+  const phone = normalizePhone(String(body.phone || ''));
   const password = String(body.password || '');
 
-  // Ensure default demo user exists for older db.json files
-  if (!db.users) {
-    db.users = [
-      {
-        id: 'user-demo-1',
-        name: 'សុខ ដារ៉ា & ចាន់ សុខា',
-        email: 'dara.sokha@example.com',
-        passwordHash: '123456',
-        createdAt: new Date().toISOString(),
-      },
-    ];
+  if (!phone || !password) {
+    return NextResponse.json(
+      { error: 'សូមបំពេញលេខទូរស័ព្ទ Telegram និងពាក្យសម្ងាត់' },
+      { status: 400 }
+    );
+  }
+
+  const user = (db.users || []).find((u) => u.phone && normalizePhone(u.phone) === phone);
+  if (!user || !verifyPassword(password, user.passwordHash)) {
+    return NextResponse.json(
+      { error: 'លេខទូរស័ព្ទ Telegram ឬពាក្យសម្ងាត់មិនត្រឹមត្រូវទេ' },
+      { status: 401 }
+    );
+  }
+
+  if (!user.passwordHash.startsWith('scrypt:')) {
+    user.passwordHash = hashPassword(password);
     await saveDb(db);
   }
 
-  const user = db.users.find((u) => u.email.toLowerCase() === email);
-  if (!user || !verifyPassword(password, user.passwordHash)) {
-    return NextResponse.json({ error: 'អ៊ីមែល ឬពាក្យសម្ងាត់មិនត្រឹមត្រូវទេ' }, { status: 401 });
-  }
-
-  const token = createUserSession({ id: user.id, email: user.email, name: user.name });
+  const token = createUserSession({
+    id: user.id,
+    phone: user.phone,
+    name: user.name,
+    telegramUsername: user.telegramUsername,
+  });
   return NextResponse.json({
     token,
-    user: { id: user.id, name: user.name, email: user.email, createdAt: user.createdAt },
+    user: toPublicUser(user),
   });
 }

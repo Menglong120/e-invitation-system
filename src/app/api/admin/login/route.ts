@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { createAdminSession, loadDb } from '@/lib/db';
+import { createAdminSession, hashPassword, loadDb, saveDb, verifyPassword } from '@/lib/db';
 
 export async function POST(req: Request) {
   const db = await loadDb();
@@ -7,10 +7,15 @@ export async function POST(req: Request) {
     email?: string;
     password?: string;
   };
+  const rawPassword = String(password || '');
   if (
     String(email || '').trim().toLowerCase() === db.admin.email.toLowerCase() &&
-    password === db.admin.passwordHash
+    verifyPassword(rawPassword, db.admin.passwordHash)
   ) {
+    if (!db.admin.passwordHash.startsWith('scrypt:')) {
+      db.admin.passwordHash = hashPassword(rawPassword);
+      await saveDb(db);
+    }
     const token = createAdminSession(db.admin.email, db.admin.name);
     return NextResponse.json({ token, admin: { email: db.admin.email, name: db.admin.name } });
   }

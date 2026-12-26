@@ -88,7 +88,7 @@ const DEFAULT_FORM = {
     title: 'ភ្លេងការប្រពៃណីខ្មែរ',
     url: '',
   },
-  ownerEmail: 'couple@example.com',
+  ownerEmail: '',
 };
 
 export default function InvitationBuilder({ invitationId }: { invitationId?: string }) {
@@ -215,8 +215,10 @@ export default function InvitationBuilder({ invitationId }: { invitationId?: str
   }
 
   useEffect(() => {
-    if (user?.email && !invitationId) {
-      setForm((prev) => ({ ...prev, ownerEmail: user.email }));
+    const ownerContact =
+      user?.phone || (user?.telegramUsername ? `@${user.telegramUsername}` : user?.name || '');
+    if (ownerContact && !invitationId) {
+      setForm((prev) => ({ ...prev, ownerEmail: ownerContact }));
     }
   }, [user, invitationId]);
 
@@ -1067,11 +1069,14 @@ export default function InvitationBuilder({ invitationId }: { invitationId?: str
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">អ៊ីមែលម្ចាស់ធៀបការ</label>
+                <label className="block text-xs font-semibold mb-1">
+                  លេខទូរស័ព្ទ / Telegram ម្ចាស់ធៀបការ
+                </label>
                 <input
-                  type="email"
+                  type="text"
                   value={form.ownerEmail}
                   onChange={(e) => setForm({ ...form, ownerEmail: e.target.value })}
+                  placeholder="012 345 678 ឬ @username"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-[#E5D8CE]"
                 />
               </div>

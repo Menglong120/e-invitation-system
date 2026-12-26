@@ -2,19 +2,21 @@
 
 import { Suspense, useState, type FormEvent } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Heart, LogIn, UserPlus } from 'lucide-react';
+import { Heart, LogIn, Phone, UserPlus } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { TelegramLoginButton } from '@/components/TelegramLoginButton';
+import type { TelegramAuthPayload } from '@/types';
 
 function LoginFormContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextUrl = searchParams.get('next') || '/dashboard';
-  const { login, register } = useAuth();
+  const { login, register, loginWithTelegram } = useAuth();
 
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('dara.sokha@example.com');
-  const [password, setPassword] = useState('123456');
+  const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -24,13 +26,26 @@ function LoginFormContent() {
     setSubmitting(true);
     try {
       if (mode === 'login') {
-        await login(email, password);
+        await login(phone, password);
       } else {
-        await register(name, email, password);
+        await register(name, phone, password);
       }
       router.push(nextUrl);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'មានបញ្ហាក្នុងការចូលប្រព័ន្ធ');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleTelegramAuth(payload: TelegramAuthPayload) {
+    setError('');
+    setSubmitting(true);
+    try {
+      await loginWithTelegram(payload);
+      router.push(nextUrl);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'មានបញ្ហាក្នុងការចូលប្រព័ន្ធតាម Telegram');
     } finally {
       setSubmitting(false);
     }
@@ -48,8 +63,8 @@ function LoginFormContent() {
           </h1>
           <p className="mt-1.5 text-xs text-[#6E5659]">
             {mode === 'login'
-              ? 'ចូលប្រព័ន្ធដើម្បីគ្រប់គ្រងធៀបការអនឡាញ បញ្ជីភ្ញៀវ និងការឆ្លើយតប RSVP របស់អ្នក។'
-              : 'បង្កើតគណនីឥតគិតថ្លៃដើម្បីរក្សាទុក និងចែករំលែកធៀបការអនឡាញរបស់អ្នក។'}
+              ? 'ចូលប្រព័ន្ធដោយប្រើលេខទូរស័ព្ទ Telegram ឬចូលផ្ទាល់តាម Telegram របស់អ្នក។'
+              : 'បង្កើតគណនីឥតគិតថ្លៃដោយប្រើឈ្មោះ និងលេខទូរស័ព្ទ Telegram របស់អ្នក។'}
           </p>
         </div>
 
@@ -71,7 +86,7 @@ function LoginFormContent() {
             type="button"
             onClick={() => {
               setMode('register');
-              setEmail('');
+              setPhone('');
               setPassword('');
               setError('');
             }}
@@ -82,13 +97,6 @@ function LoginFormContent() {
             <UserPlus className="w-3.5 h-3.5" /> ចុះឈ្មោះថ្មី
           </button>
         </div>
-
-        {mode === 'login' && (
-          <div className="mb-4 p-3 rounded-xl bg-[#FAF5F0] border border-[#EDE3DA] text-xs text-[#5E4B4E]">
-            គណនីសាកល្បង៖ <code className="font-semibold">dara.sokha@example.com</code> /{' '}
-            <code className="font-semibold">123456</code>
-          </div>
-        )}
 
         {error && (
           <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700">
@@ -111,15 +119,19 @@ function LoginFormContent() {
           )}
 
           <div>
-            <label className="block text-xs font-semibold mb-1">អ៊ីមែល *</label>
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
-              className="w-full px-4 py-2.5 rounded-xl border border-[#E5D8CE]"
-            />
+            <label className="block text-xs font-semibold mb-1">លេខទូរស័ព្ទ Telegram *</label>
+            <div className="relative">
+              <Phone className="w-4 h-4 text-[#8C7376] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="tel"
+                inputMode="tel"
+                required
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="012 345 678 ឬ +855 12 345 678"
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#E5D8CE]"
+              />
+            </div>
           </div>
 
           <div>
@@ -147,6 +159,16 @@ function LoginFormContent() {
               : 'បង្កើតគណនីឥឡូវនេះ'}
           </button>
         </form>
+
+        {/* Divider */}
+        <div className="my-5 flex items-center gap-3 text-xs text-[#8C7376]">
+          <div className="h-px flex-1 bg-[#EDE3DA]" />
+          <span>ឬ</span>
+          <div className="h-px flex-1 bg-[#EDE3DA]" />
+        </div>
+
+        {/* Telegram Login Option */}
+        <TelegramLoginButton onAuth={handleTelegramAuth} disabled={submitting} />
       </div>
     </div>
   );

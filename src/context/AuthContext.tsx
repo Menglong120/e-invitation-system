@@ -2,13 +2,14 @@
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api, getUserToken, setUserToken } from '@/lib/api';
-import type { PublicUser } from '@/types';
+import type { PublicUser, TelegramAuthPayload } from '@/types';
 
 interface AuthContextValue {
   user: PublicUser | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<PublicUser>;
-  register: (name: string, email: string, password: string) => Promise<PublicUser>;
+  login: (phone: string, password: string) => Promise<PublicUser>;
+  register: (name: string, phone: string, password: string) => Promise<PublicUser>;
+  loginWithTelegram: (payload: TelegramAuthPayload) => Promise<PublicUser>;
   logout: () => Promise<void>;
 }
 
@@ -19,6 +20,9 @@ const AuthContext = createContext<AuthContextValue>({
     throw new Error('AuthProvider not mounted');
   },
   register: async () => {
+    throw new Error('AuthProvider not mounted');
+  },
+  loginWithTelegram: async () => {
     throw new Error('AuthProvider not mounted');
   },
   logout: async () => {},
@@ -44,15 +48,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .finally(() => setLoading(false));
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const res = await api.authLogin({ email, password });
+  const login = useCallback(async (phone: string, password: string) => {
+    const res = await api.authLogin({ phone, password });
     setUserToken(res.token);
     setUser(res.user);
     return res.user;
   }, []);
 
-  const register = useCallback(async (name: string, email: string, password: string) => {
-    const res = await api.authRegister({ name, email, password });
+  const register = useCallback(async (name: string, phone: string, password: string) => {
+    const res = await api.authRegister({ name, phone, password });
+    setUserToken(res.token);
+    setUser(res.user);
+    return res.user;
+  }, []);
+
+  const loginWithTelegram = useCallback(async (payload: TelegramAuthPayload) => {
+    const res = await api.authTelegram(payload);
     setUserToken(res.token);
     setUser(res.user);
     return res.user;
@@ -67,7 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, register, loginWithTelegram, logout }}>
       {children}
     </AuthContext.Provider>
   );

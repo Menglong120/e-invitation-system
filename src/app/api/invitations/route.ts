@@ -99,7 +99,11 @@ export async function POST(req: Request) {
     },
     wishes: [],
     views: 0,
-    ownerEmail: userSession?.email || body.ownerEmail || 'couple@example.com',
+    ownerEmail:
+      userSession?.phone ||
+      (userSession?.telegramUsername ? `@${userSession.telegramUsername}` : '') ||
+      body.ownerEmail ||
+      '',
     createdAt: now,
     updatedAt: now,
   };

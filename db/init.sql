@@ -10,7 +10,11 @@ CREATE TABLE IF NOT EXISTS admin_users (
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
-  email TEXT NOT NULL UNIQUE,
+  phone TEXT UNIQUE,
+  email TEXT UNIQUE,
+  telegram_id TEXT UNIQUE,
+  telegram_username TEXT,
+  telegram_photo_url TEXT,
   password_hash TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

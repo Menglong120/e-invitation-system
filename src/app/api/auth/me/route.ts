@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { loadDb, verifyUserRequest } from '@/lib/db';
+import { loadDb, toPublicUser, verifyUserRequest } from '@/lib/db';
 
 export async function GET(req: Request) {
   const session = verifyUserRequest(req);
@@ -12,6 +12,6 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: 'រកមិនឃើញគណនី' }, { status: 401 });
   }
   return NextResponse.json({
-    user: { id: user.id, name: user.name, email: user.email, createdAt: user.createdAt },
+    user: toPublicUser(user),
   });
 }

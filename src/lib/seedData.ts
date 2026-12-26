@@ -10,15 +10,7 @@ export function createSeedData(): Database {
       passwordHash: 'admin123',
       name: 'អ្នកគ្រប់គ្រងប្រព័ន្ធ',
     },
-    users: [
-      {
-        id: 'user-demo-1',
-        name: 'សុខ ដារ៉ា & ចាន់ សុខា',
-        email: 'dara.sokha@example.com',
-        passwordHash: '123456',
-        createdAt: '2026-08-01T10:00:00.000Z',
-      },
-    ],
+    users: [],
     settings: {
       brandName: 'សិរីមង្គល',
       brandSuffix: '.com',

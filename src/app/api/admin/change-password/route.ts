@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { loadDb, saveDb, verifyAdminRequest } from '@/lib/db';
+import { hashPassword, loadDb, saveDb, verifyAdminRequest, verifyPassword } from '@/lib/db';
 
 export async function POST(req: Request) {
   if (!verifyAdminRequest(req)) {
@@ -11,11 +11,11 @@ export async function POST(req: Request) {
     newPassword?: string;
     newEmail?: string;
   };
-  if (currentPassword !== db.admin.passwordHash) {
+  if (!verifyPassword(String(currentPassword || ''), db.admin.passwordHash)) {
     return NextResponse.json({ error: 'ពាក្យសម្ងាត់បច្ចុប្បន្នមិនត្រឹមត្រូវទេ' }, { status: 400 });
   }
   if (newPassword && newPassword.length >= 4) {
-    db.admin.passwordHash = newPassword;
+    db.admin.passwordHash = hashPassword(newPassword);
   }
   if (newEmail) {
     db.admin.email = String(newEmail).trim();
