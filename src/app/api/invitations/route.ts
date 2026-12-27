@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { loadDb, makeId, saveDb, slugify, verifyAdminRequest, verifyUserRequest } from '@/lib/db';
 import type { Invitation } from '@/types';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET() {
   const db = await loadDb();
   const list = db.invitations.map((inv) => {

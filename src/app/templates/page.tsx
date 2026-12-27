@@ -6,9 +6,11 @@ import { Search, X } from 'lucide-react';
 import { useSite } from '@/context/SiteContext';
 import TemplateCard from '@/components/TemplateCard';
 import {
-  ChungDoiCoverRenderer,
-  inferCoverStyleForTemplate,
-} from '@/components/ChungDoiCoverRenderer';
+  inferFlowerStyleForTemplate,
+  KhmerCenterCrest,
+  KhmerDiamondTimeline,
+  KhmerPaperCard,
+} from '@/components/KhmerStationeryFrame';
 import type { WeddingTemplate } from '@/types';
 
 export default function TemplatesPage() {
@@ -91,40 +93,125 @@ export default function TemplatesPage() {
 
       {previewTpl && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => setPreviewTpl(null)}
         >
           <div
-            className="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl"
+            className="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-6 py-4 border-b border-[#EDE3DA] flex items-center justify-between">
+            <div className="px-6 py-4 border-b border-[#EDE3DA] flex items-center justify-between shrink-0">
               <div>
                 <h3 className="font-semibold text-[#2B1B1D]">{previewTpl.name}</h3>
                 <p className="text-xs text-[#6E5659]">{previewTpl.category}</p>
               </div>
               <button
                 onClick={() => setPreviewTpl(null)}
-                className="p-1.5 rounded-full hover:bg-[#F7EFEA]"
+                className="p-1.5 rounded-full hover:bg-[#F7EFEA] cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-6 text-center" style={{ backgroundColor: previewTpl.palette.bg }}>
-              <div className="rounded-2xl overflow-hidden shadow-md border border-black/10">
-                <ChungDoiCoverRenderer
-                  style={inferCoverStyleForTemplate(previewTpl.id)}
-                  palette={previewTpl.palette}
-                  groomName="សុខ ដារ៉ា"
-                  brideName="ចាន់ សុខា"
-                  sealText={previewTpl.sealText}
-                  dateText="ថ្ងៃពុធ ទី១៨ ខែវិច្ឆិកា ឆ្នាំ២០២៦"
+            {/* Unified Khmer Fine-Paper Stationery Preview with Big Top Hero Photo */}
+            <div
+              className="overflow-y-auto flex-1"
+              style={{
+                backgroundColor: previewTpl.palette.primary,
+                backgroundImage:
+                  'radial-gradient(circle at 50% 0%, rgba(255,255,255,0.12), rgba(0,0,0,0.25) 100%)',
+              }}
+            >
+              {/* Big Top Couple Photo Hero */}
+              <div className="relative w-full h-64 overflow-hidden flex items-end justify-center">
+                <img
+                  src="/images/couple-demo-1.jpg"
+                  alt="សុខ ដារ៉ា & ចាន់ សុខា"
+                  className="absolute inset-0 w-full h-full object-cover object-center"
                 />
+                <div
+                  className="absolute inset-0"
+                  style={{
+                    background: `linear-gradient(to bottom, rgba(0,0,0,0.22) 0%, rgba(0,0,0,0.62) 76%, ${previewTpl.palette.primary} 100%)`,
+                  }}
+                />
+                <div className="relative z-10 pb-5 px-4 text-white text-center">
+                  <div className="text-[10px] tracking-[0.22em] uppercase text-[#F5E6C8]">
+                    សិរីមង្គលអាពាហ៍ពិពាហ៍
+                  </div>
+                  <div className="mt-1.5 font-khmer-display text-2xl leading-relaxed drop-shadow">
+                    សុខ ដារ៉ា &amp; ចាន់ សុខា
+                  </div>
+                  <div className="mt-1 text-xs text-white/90">ថ្ងៃពុធ ទី១៨ ខែវិច្ឆិកា ឆ្នាំ២០២៦</div>
+                </div>
+              </div>
+
+              <div className="p-4 sm:p-5 space-y-4">
+                <KhmerPaperCard
+                  inkColor={previewTpl.palette.primary}
+                  paperColor="#F5F1E6"
+                  flowerStyle={inferFlowerStyleForTemplate(previewTpl.id)}
+                  compact
+                  className="text-center"
+                >
+                  <div className="grid grid-cols-2 gap-3 text-[11px] leading-snug">
+                    <div>
+                      <div className="text-[#5A6475]">ឪពុកម្តាយកូនកំលោះ</div>
+                      <div className="mt-1 font-medium text-[#222833]">
+                        លោក សុខ វិបុល និង លោកស្រី លឹម សុភា
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[#5A6475]">ឪពុកម្តាយកូនក្រមុំ</div>
+                      <div className="mt-1 font-medium text-[#222833]">
+                        លោក ចាន់ សំណាង និង លោកស្រី ពេជ្រ ម៉ាលី
+                      </div>
+                    </div>
+                  </div>
+
+                  <KhmerCenterCrest
+                    color={previewTpl.palette.primary}
+                    flowerStyle={inferFlowerStyleForTemplate(previewTpl.id)}
+                    compact
+                    className="my-4!"
+                  />
+
+                  <div
+                    className="font-khmer-display text-base sm:text-lg leading-relaxed"
+                    style={{ color: '#4A5568' }}
+                  >
+                    មានកិត្តិយសសូមគោរពអញ្ជើញ
+                  </div>
+
+                  <p className="mt-2.5 text-xs leading-relaxed text-[#2D3440]">
+                    យើងខ្ញុំមានកិត្តិយសសូមគោរពអញ្ជើញចូលរួមជាអធិបតី និងជាភ្ញៀវកិត្តិយស
+                    ដើម្បីប្រសិទ្ធពរជ័យសិរីមង្គលដល់គូស្វាមីភរិយាថ្មី។
+                  </p>
+                </KhmerPaperCard>
+
+                <KhmerPaperCard
+                  inkColor={previewTpl.palette.primary}
+                  paperColor="#F5F1E6"
+                  flowerStyle={inferFlowerStyleForTemplate(previewTpl.id)}
+                  compact
+                  className="text-center"
+                >
+                  <KhmerDiamondTimeline
+                    items={[
+                      { time: '០៧:០០', title: 'ពិធីហែជំនូន' },
+                      { time: '១០:០០', title: 'ពិធីកាត់សក់បង្កក់សិរី' },
+                      { time: '១១:០០', title: 'ពិធីសំពះផ្ទឹម' },
+                      { time: '១៧:០០', title: 'ពិធីទទួលភ្ញៀវ និងពិសាភោជនាហារ' },
+                    ]}
+                    inkColor={previewTpl.palette.primary}
+                    dateHeading="ថ្ងៃពុធ ទី១៨ ខែវិច្ឆិកា ឆ្នាំ២០២៦"
+                    isKm
+                  />
+                </KhmerPaperCard>
               </div>
             </div>
 
-            <div className="p-5 flex items-center justify-between gap-3 bg-[#FDFBF8]">
+            <div className="p-5 flex items-center justify-between gap-3 bg-[#FDFBF8] border-t border-[#EDE3DA] shrink-0">
               <div className="flex flex-wrap gap-1.5">
                 {(previewTpl.tags || []).map((t) => (
                   <span

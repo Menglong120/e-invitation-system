@@ -18,19 +18,25 @@ function LoginFormContent() {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError('');
+    setSuccess('');
     setSubmitting(true);
     try {
       if (mode === 'login') {
         await login(phone, password);
+        router.push(nextUrl);
       } else {
         await register(name, phone, password);
+        setName('');
+        setPassword('');
+        setMode('login');
+        setSuccess('បង្កើតគណនីបានជោគជ័យ! សូមចូលប្រព័ន្ធដោយប្រើលេខទូរស័ព្ទ និងពាក្យសម្ងាត់របស់អ្នក។');
       }
-      router.push(nextUrl);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'មានបញ្ហាក្នុងការចូលប្រព័ន្ធ');
     } finally {
@@ -89,6 +95,7 @@ function LoginFormContent() {
               setPhone('');
               setPassword('');
               setError('');
+              setSuccess('');
             }}
             className={`py-2 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1.5 cursor-pointer ${
               mode === 'register' ? 'bg-white text-[#7A1C24] shadow-sm' : 'text-[#5E4B4E]'
@@ -97,6 +104,12 @@ function LoginFormContent() {
             <UserPlus className="w-3.5 h-3.5" /> ចុះឈ្មោះថ្មី
           </button>
         </div>
+
+        {success && (
+          <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
+            {success}
+          </div>
+        )}
 
         {error && (
           <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700">

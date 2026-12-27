@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { api, getUserToken, setUserToken } from '@/lib/api';
+import { api, getUserToken, setAdminToken, setUserToken } from '@/lib/api';
 import type { PublicUser, TelegramAuthPayload } from '@/types';
 
 interface AuthContextValue {
@@ -50,6 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (phone: string, password: string) => {
     const res = await api.authLogin({ phone, password });
+    setAdminToken('');
     setUserToken(res.token);
     setUser(res.user);
     return res.user;
@@ -57,13 +58,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const register = useCallback(async (name: string, phone: string, password: string) => {
     const res = await api.authRegister({ name, phone, password });
-    setUserToken(res.token);
-    setUser(res.user);
     return res.user;
   }, []);
 
   const loginWithTelegram = useCallback(async (payload: TelegramAuthPayload) => {
     const res = await api.authTelegram(payload);
+    setAdminToken('');
     setUserToken(res.token);
     setUser(res.user);
     return res.user;
@@ -73,6 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await api.authLogout();
     } catch {}
+    setAdminToken('');
     setUserToken('');
     setUser(null);
   }, []);

@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { loadDb, verifyAdminRequest } from '@/lib/db';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET(req: Request) {
   if (!verifyAdminRequest(req)) {
     return NextResponse.json({ error: 'ត្រូវការការចូលប្រើរបស់ Admin' }, { status: 401 });

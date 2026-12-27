@@ -6,7 +6,6 @@ import {
   BarChart3,
   BookOpen,
   CheckCircle2,
-  CreditCard,
   ExternalLink,
   HelpCircle,
   KeyRound,
@@ -21,7 +20,8 @@ import {
   Trash2,
   Users,
 } from 'lucide-react';
-import { api, getAdminToken, setAdminToken } from '@/lib/api';
+import { api, getAdminToken, setAdminToken, setUserToken } from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
 import { useSite } from '@/context/SiteContext';
 import { ConfirmDialog, type ConfirmDialogState } from '@/components/ConfirmDialog';
 import {
@@ -39,12 +39,12 @@ type AdminTab =
   | 'templates'
   | 'invitations'
   | 'guests'
-  | 'pricing'
   | 'faqs'
   | 'guides';
 
 export default function AdminPage() {
   const { reloadBootstrap } = useSite();
+  const { user: regularUser, loading: authLoading, logout: logoutRegularUser } = useAuth();
   const [token, setToken] = useState('');
   const [mounted, setMounted] = useState(false);
   const [email, setEmail] = useState('');
@@ -85,14 +85,6 @@ export default function AdminPage() {
     accent: '#C9A25B',
     bg: '#FAF5F0',
   });
-  const [newPlan, setNewPlan] = useState({
-    name: '',
-    price: '$19.99',
-    localPrice: '៨០,០០០ រៀល',
-    period: 'បង់តែម្តង',
-    badge: '',
-    featuresText: 'ម៉ូដធៀបការទាំងអស់\nភ្ញៀវឥតកំណត់',
-  });
   const [newFaq, setNewFaq] = useState({ question: '', answer: '' });
   const [newGuide, setNewGuide] = useState({
     title: '',
@@ -103,9 +95,14 @@ export default function AdminPage() {
   const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '' });
 
   useEffect(() => {
-    setToken(getAdminToken());
+    if (regularUser) {
+      setAdminToken('');
+      setToken('');
+    } else {
+      setToken(getAdminToken());
+    }
     setMounted(true);
-  }, []);
+  }, [regularUser]);
 
   function notify(msg: string) {
     setToast(msg);
@@ -124,14 +121,15 @@ export default function AdminPage() {
   }
 
   useEffect(() => {
-    if (token) loadOverview();
-  }, [token]);
+    if (token && !regularUser) loadOverview();
+  }, [token, regularUser]);
 
   async function handleLogin(e: FormEvent) {
     e.preventDefault();
     setAuthError('');
     try {
       const res = await api.adminLogin(email, password);
+      setUserToken('');
       setAdminToken(res.token);
       setToken(res.token);
     } catch (err) {
@@ -154,7 +152,44 @@ export default function AdminPage() {
     if (msg) notify(msg);
   }
 
-  if (!mounted) return null;
+  if (!mounted || authLoading) return null;
+
+  // Strictly block regular user accounts from accessing /admin
+  if (regularUser) {
+    return (
+      <div className="min-h-[80vh] flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-white rounded-3xl border border-[#EDE3DA] p-8 shadow-lg text-center">
+          <div className="w-12 h-12 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center mx-auto mb-5">
+            <ShieldCheck className="w-6 h-6" />
+          </div>
+          <h1 className="font-khmer-display text-2xl text-[#2B1B1D]">គ្មានសិទ្ធិចូលប្រើ Admin</h1>
+          <p className="mt-2 text-sm text-[#6E5659] leading-relaxed">
+            អ្នកកំពុងចូលប្រព័ន្ធជាគណនីអ្នកប្រើប្រាស់ធម្មតា (<strong>{regularUser.name}</strong>)។
+            ទំព័រនេះសម្រាប់តែអ្នកគ្រប់គ្រងប្រព័ន្ធ (Admin) ប៉ុណ្ណោះ។
+          </p>
+          <div className="mt-6 flex flex-col gap-2.5">
+            <Link
+              href="/dashboard"
+              className="w-full py-3 rounded-full bg-[#7A1C24] hover:bg-[#5C1219] text-white text-sm font-semibold transition"
+            >
+              ត្រឡប់ទៅធៀបការរបស់ខ្ញុំ
+            </Link>
+            <button
+              type="button"
+              onClick={async () => {
+                await logoutRegularUser();
+                setAdminToken('');
+                setToken('');
+              }}
+              className="w-full py-2.5 rounded-full border border-[#E5D8CE] hover:bg-[#F7EFEA] text-xs font-semibold text-[#5E4B4E] transition cursor-pointer"
+            >
+              ចាកចេញពីគណនីអ្នកប្រើប្រាស់ ដើម្បីចូលជា Admin
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (!token) {
     return (
@@ -217,7 +252,6 @@ export default function AdminPage() {
     { id: 'templates', label: `ម៉ូដធៀបការ (${overview.templates.length})`, icon: Palette },
     { id: 'invitations', label: `ធៀបការទាំងអស់ (${overview.invitations.length})`, icon: Mail },
     { id: 'guests', label: `ភ្ញៀវ & RSVP (${overview.guests.length})`, icon: Users },
-    { id: 'pricing', label: 'កញ្ចប់តម្លៃ', icon: CreditCard },
     { id: 'faqs', label: 'សំណួរ FAQ', icon: HelpCircle },
     { id: 'guides', label: 'អត្ថបទ & សុវត្ថិភាព', icon: BookOpen },
   ];
@@ -383,6 +417,19 @@ export default function AdminPage() {
                     onChange={(e) =>
                       setSettingsForm({ ...settingsForm, contactEmail: e.target.value })
                     }
+                    className="w-full px-3.5 py-2 rounded-xl border border-[#E5D8CE]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    Telegram ទទួលការបង់ប្រាក់ (Username ឬ t.me Link)
+                  </label>
+                  <input
+                    value={settingsForm.paymentTelegram || ''}
+                    onChange={(e) =>
+                      setSettingsForm({ ...settingsForm, paymentTelegram: e.target.value })
+                    }
+                    placeholder="@your_telegram ឬ https://t.me/your_telegram"
                     className="w-full px-3.5 py-2 rounded-xl border border-[#E5D8CE]"
                   />
                 </div>
@@ -667,7 +714,10 @@ export default function AdminPage() {
                           <div className="font-semibold">
                             {inv.groomName} &amp; {inv.brideName}
                           </div>
-                          <div className="text-xs text-[#8B7376]">/i/{inv.slug}</div>
+                          <div className="text-xs text-[#8B7376]">
+                            /i/{inv.slug}
+                            {inv.ownerEmail ? ` · ${inv.ownerEmail}` : ''}
+                          </div>
                         </td>
                         <td className="px-4 py-3 text-xs text-[#5E4B4E]">
                           <div>{inv.weddingDate}</div>
@@ -677,10 +727,38 @@ export default function AdminPage() {
                           <Select
                             value={inv.status}
                             onValueChange={async (val) => {
-                              await api.adminUpdateInvitation(inv.id, {
-                                status: val as InvitationStatus,
+                              const nextStatus = val as InvitationStatus;
+                              const prevOverview = overview;
+                              // Instant optimistic UI update (no page refresh needed)
+                              setOverview((curr) => {
+                                if (!curr) return curr;
+                                const nextInvs = curr.invitations.map((item) =>
+                                  item.id === inv.id ? { ...item, status: nextStatus } : item
+                                );
+                                const paidCount = nextInvs.filter((i) => i.status === 'paid').length;
+                                const trialCount = nextInvs.filter((i) => i.status === 'trial').length;
+                                return {
+                                  ...curr,
+                                  invitations: nextInvs,
+                                  kpis: {
+                                    ...curr.kpis,
+                                    paidInvitations: paidCount,
+                                    trialInvitations: trialCount,
+                                    estimatedRevenueUsd: Number((paidCount * 19.99).toFixed(2)),
+                                  },
+                                };
                               });
-                              await refreshAll('បានផ្លាស់ប្តូរស្ថានភាពធៀបការ');
+                              try {
+                                await api.adminUpdateInvitation(inv.id, { status: nextStatus });
+                                notify('បានផ្លាស់ប្តូរស្ថានភាពធៀបការ');
+                              } catch (err) {
+                                setOverview(prevOverview);
+                                notify(
+                                  err instanceof Error
+                                    ? err.message
+                                    : 'មិនអាចផ្លាស់ប្តូរស្ថានភាពបានទេ'
+                                );
+                              }
                             }}
                           >
                             <SelectTrigger className="h-8 w-44 rounded-full bg-[#FDFBF8] px-3 py-1 text-xs font-semibold">
@@ -818,112 +896,7 @@ export default function AdminPage() {
             </div>
           )}
 
-          {/* 6. PRICING */}
-          {tab === 'pricing' && (
-            <div className="space-y-6">
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  if (!newPlan.name.trim()) return;
-                  await api.adminCreatePricing({
-                    name: newPlan.name,
-                    price: newPlan.price,
-                    localPrice: newPlan.localPrice,
-                    period: newPlan.period,
-                    badge: newPlan.badge,
-                    features: newPlan.featuresText
-                      .split('\n')
-                      .map((s) => s.trim())
-                      .filter(Boolean),
-                  });
-                  setNewPlan({ ...newPlan, name: '', badge: '' });
-                  await refreshAll('បានបន្ថែមកញ្ចប់តម្លៃថ្មី!');
-                }}
-                className="bg-white rounded-3xl border border-[#EDE3DA] p-6 shadow-sm space-y-3 text-sm"
-              >
-                <h2 className="font-khmer-display text-lg">បន្ថែមកញ្ចប់តម្លៃ</h2>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <input
-                    required
-                    placeholder="ឈ្មោះកញ្ចប់"
-                    value={newPlan.name}
-                    onChange={(e) => setNewPlan({ ...newPlan, name: e.target.value })}
-                    className="px-3 py-2 rounded-xl border border-[#E5D8CE]"
-                  />
-                  <input
-                    placeholder="តម្លៃ USD (ឧ. $19.99)"
-                    value={newPlan.price}
-                    onChange={(e) => setNewPlan({ ...newPlan, price: e.target.value })}
-                    className="px-3 py-2 rounded-xl border border-[#E5D8CE]"
-                  />
-                  <input
-                    placeholder="តម្លៃជារៀល (ឧ. ៨០,០០០ រៀល)"
-                    value={newPlan.localPrice}
-                    onChange={(e) => setNewPlan({ ...newPlan, localPrice: e.target.value })}
-                    className="px-3 py-2 rounded-xl border border-[#E5D8CE]"
-                  />
-                </div>
-                <textarea
-                  rows={2}
-                  placeholder="មុខងារ (មួយជួរមួយមុខងារ)"
-                  value={newPlan.featuresText}
-                  onChange={(e) => setNewPlan({ ...newPlan, featuresText: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-[#E5D8CE]"
-                />
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-full bg-[#7A1C24] text-white text-xs font-semibold"
-                >
-                  បន្ថែមកញ្ចប់
-                </button>
-              </form>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {overview.pricing.map((plan) => (
-                  <div
-                    key={plan.id}
-                    className="bg-white rounded-2xl border border-[#EDE3DA] p-5 flex flex-col justify-between"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <h3 className="font-bold text-[#2B1B1D]">{plan.name}</h3>
-                        <span className="font-bold text-[#7A1C24]">{plan.price}</span>
-                      </div>
-                      <p className="text-xs text-[#7D6669] mt-0.5">
-                        {plan.localPrice} · {plan.period}
-                      </p>
-                    </div>
-                    <div className="mt-4 flex items-center gap-2 text-xs">
-                      <button
-                        onClick={async () => {
-                          await api.adminUpdatePricing(plan.id, { isActive: !plan.isActive });
-                          await refreshAll('បានផ្លាស់ប្តូរការបង្ហាញកញ្ចប់');
-                        }}
-                        className={`px-3 py-1 rounded-full font-semibold ${
-                          plan.isActive
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-gray-100 text-gray-500'
-                        }`}
-                      >
-                        {plan.isActive ? 'បង្ហាញ' : 'លាក់'}
-                      </button>
-                      <button
-                        onClick={async () => {
-                          await api.adminDeletePricing(plan.id);
-                          await refreshAll('បានលុបកញ្ចប់តម្លៃ');
-                        }}
-                        className="ml-auto p-1.5 text-rose-600 hover:bg-rose-50 rounded-full"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* 7. FAQS */}
+          {/* 6. FAQS */}
           {tab === 'faqs' && (
             <div className="space-y-6">
               <form

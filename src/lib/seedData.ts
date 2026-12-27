@@ -25,6 +25,7 @@ export function createSeedData(): Database {
       supportReplyTime: 'ជាធម្មតាក្រោម ១ នាទី',
       supportNote: 'ក្រុមការងាររបស់យើងត្រៀមជួយអ្នក ២៤/៧។ ទាក់ទងមកយើងគ្រប់ពេលដែលអ្នកត្រូវការជំនួយ។',
       contactEmail: 'hello@sereymongkol.com',
+      paymentTelegram: '',
       trialDays: 3,
       defaultCurrency: 'USD',
       bilingualEnabled: true,

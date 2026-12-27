@@ -38,6 +38,7 @@ export function TelegramLoginButton({ onAuth, disabled }: TelegramLoginButtonPro
     script.setAttribute('data-telegram-login', botUsername);
     script.setAttribute('data-size', 'large');
     script.setAttribute('data-radius', '20');
+    script.setAttribute('data-userpic', 'false');
     script.setAttribute('data-onauth', `${callbackName}(user)`);
     script.setAttribute('data-request-access', 'write');
     container.appendChild(script);
@@ -51,11 +52,19 @@ export function TelegramLoginButton({ onAuth, disabled }: TelegramLoginButtonPro
   if (botUsername) {
     return (
       <div
-        className={`flex flex-col items-center justify-center min-h-[44px] ${
+        style={{ colorScheme: 'light' }}
+        className={`w-full rounded-2xl bg-[#FAF5F0] border border-[#EDE3DA] px-4 py-3.5 flex flex-col items-center gap-2.5 ${
           disabled ? 'pointer-events-none opacity-60' : ''
         }`}
       >
-        <div ref={containerRef} className="flex justify-center" />
+        <p className="text-[11px] font-medium text-[#6E5659] text-center">
+          ចូលប្រព័ន្ធរហ័សដោយមិនបាច់វាយពាក្យសម្ងាត់
+        </p>
+        <div
+          ref={containerRef}
+          style={{ colorScheme: 'light' }}
+          className="telegram-widget-shell inline-flex items-center justify-center rounded-full overflow-hidden min-h-[40px] shadow-sm hover:shadow transition"
+        />
       </div>
     );
   }
@@ -66,7 +75,7 @@ export function TelegramLoginButton({ onAuth, disabled }: TelegramLoginButtonPro
         type="button"
         disabled={disabled}
         onClick={() => setShowSetupHint((prev) => !prev)}
-        className="w-full py-2.5 px-4 rounded-full bg-[#229ED9] hover:bg-[#1b8cc2] text-white text-sm font-semibold transition flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
+        className="w-full py-2.5 px-4 rounded-full bg-[#229ED9] hover:bg-[#1b8cc2] text-white text-sm font-semibold transition flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer shadow-sm"
       >
         <Send className="w-4 h-4" />
         ចូលប្រព័ន្ធតាម Telegram

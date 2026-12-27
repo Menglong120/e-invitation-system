@@ -2,6 +2,7 @@
 
 @layer base {
   :root {
+    color-scheme: light;
     --font-kantumruy: "Kantumruy Pro";
     --font-moul: "Moul";
     --font-pinyon: "Pinyon Script";
@@ -29,6 +30,76 @@
 
 .font-script {
   font-family: var(--font-latin-script);
+}
+
+.telegram-widget-shell iframe {
+  color-scheme: light !important;
+  background: transparent !important;
+  border-radius: 9999px !important;
+  display: block !important;
+}
+
+/* Custom sleek scrollbar (Chrome / Edge / Safari) */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(122, 28, 36, 0.28);
+  border-radius: 9999px;
+  transition: background 0.2s ease;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(122, 28, 36, 0.58);
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Ultra-slim translucent ivory scrollbar for live phone preview */
+.phone-scroll::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.phone-scroll::-webkit-scrollbar-track {
+  background: transparent;
+  margin-block: 14px;
+}
+
+.phone-scroll::-webkit-scrollbar-thumb {
+  background: rgba(245, 241, 230, 0.42);
+  border-radius: 9999px;
+}
+
+.phone-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(245, 241, 230, 0.78);
+}
+
+/* Firefox fallback (kept isolated so Chrome keeps ::-webkit-scrollbar styling) */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(122, 28, 36, 0.35) transparent;
+  }
+
+  .phone-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(245, 241, 230, 0.45) transparent;
+  }
 }
 
 @keyframes floatSlow {

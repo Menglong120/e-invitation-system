@@ -98,17 +98,42 @@ export type SectionThemeId =
   | 'editorial'
   | 'scrapbook';
 
+export type KhmerFlowerStyle =
+  | 'pkha-chhouk'
+  | 'romduol'
+  | 'kbach-phni-tes'
+  | 'pkha-chan'
+  | 'pkha-mali'
+  | 'kbach-krong';
+
+export type CountdownStyle =
+  | 'boxes'
+  | 'circles'
+  | 'minimal'
+  | 'diamonds'
+  | 'arch'
+  | 'solid-royal';
+
+export type AgendaStyle =
+  | 'timeline'
+  | 'cards'
+  | 'numbered'
+  | 'centered'
+  | 'two-column';
+
 export interface DesignOptions {
   pageLayout?: InvitationPageLayout;
   coverStyle?: ChungDoiCoverStyle;
   /** Styling of the content sections; 'auto' follows the cover style. */
   sectionTheme?: SectionThemeId | 'auto';
-  countdownStyle?: 'boxes' | 'circles' | 'minimal';
-  agendaStyle?: 'cards' | 'timeline';
+  /** Khmer floral corner & crest ornament style. */
+  flowerStyle?: KhmerFlowerStyle;
+  countdownStyle?: CountdownStyle;
+  agendaStyle?: AgendaStyle;
   colorPreset?: string;
   backdropStyle?: 'botanical' | 'linen' | 'silk-gradient';
   cardStyle?: 'rounded' | 'sharp' | 'glass';
-  galleryStyle?: 'skiper16' | 'grid' | 'carousel';
+  galleryStyle?: 'skiper16' | 'editorial' | 'grid' | 'carousel';
   dividerImage?: string;
   showPetals?: boolean;
   sections?: {
@@ -226,6 +251,7 @@ export interface SiteSettings {
   supportReplyTime: string;
   supportNote: string;
   contactEmail: string;
+  paymentTelegram?: string;
   trialDays: number;
   defaultCurrency: string;
   bilingualEnabled: boolean;

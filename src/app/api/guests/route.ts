@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
-import { loadDb, makeId, saveDb } from '@/lib/db';
+import { loadDb, makeId, saveDb, verifyAdminRequest } from '@/lib/db';
+import { FREE_GUEST_LIMIT, isInvitationPaid } from '@/lib/payment';
 import type { Guest } from '@/types';
+
+export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
   const db = await loadDb();
@@ -18,6 +21,27 @@ export async function POST(req: Request) {
   if (!body.invitationId || !body.name?.trim()) {
     return NextResponse.json({ error: 'ត្រូវការ invitationId និងឈ្មោះភ្ញៀវ' }, { status: 400 });
   }
+
+  const inv = db.invitations.find((i) => i.id === body.invitationId);
+  if (!inv) {
+    return NextResponse.json({ error: 'រកមិនឃើញធៀបការនេះទេ' }, { status: 404 });
+  }
+
+  const isAdmin = Boolean(verifyAdminRequest(req));
+  if (!isAdmin && !isInvitationPaid(inv.status)) {
+    const existingCount = db.guests.filter((g) => g.invitationId === inv.id).length;
+    if (existingCount >= FREE_GUEST_LIMIT) {
+      return NextResponse.json(
+        {
+          error: `ធៀបការមិនទាន់បង់ប្រាក់អាចបញ្ចូលភ្ញៀវបានត្រឹម ${FREE_GUEST_LIMIT} នាក់ប៉ុណ្ណោះ។ សូមបង់ប្រាក់តាម Telegram ដើម្បីបញ្ចូលភ្ញៀវគ្មានដែនកំណត់!`,
+          code: 'PAYMENT_REQUIRED',
+          limit: FREE_GUEST_LIMIT,
+        },
+        { status: 402 }
+      );
+    }
+  }
+
   const guest: Guest = {
     id: makeId('guest'),
     invitationId: body.invitationId,

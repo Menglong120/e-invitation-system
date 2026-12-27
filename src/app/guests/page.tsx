@@ -6,6 +6,8 @@ import { useSearchParams } from 'next/navigation';
 import { Check, Copy, Eye, Lock, Plus, Trash2, UserPlus, Users } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
+import { TelegramUpgradeBanner } from '@/components/TelegramUpgradeBanner';
+import { FREE_GUEST_LIMIT, isInvitationPaid } from '@/lib/payment';
 import {
   Select,
   SelectContent,
@@ -26,14 +28,32 @@ function GuestsManagerContent() {
   const [bulkText, setBulkText] = useState('');
   const [showBulk, setShowBulk] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [guestError, setGuestError] = useState('');
 
   useEffect(() => {
-    api.getInvitations().then((list) => {
-      setInvitations(list);
-      if (!selectedInvId && list.length > 0) {
-        setSelectedInvId(list[0].id);
-      }
-    });
+    let active = true;
+    const syncInvitations = () => {
+      if (document.visibilityState !== 'visible') return;
+      api
+        .getInvitations()
+        .then((list) => {
+          if (!active) return;
+          setInvitations(list);
+          setSelectedInvId((prev) => prev || list[0]?.id || '');
+        })
+        .catch(() => {});
+    };
+
+    syncInvitations();
+    const timer = setInterval(syncInvitations, 5000);
+    window.addEventListener('focus', syncInvitations);
+    document.addEventListener('visibilitychange', syncInvitations);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener('focus', syncInvitations);
+      document.removeEventListener('visibilitychange', syncInvitations);
+    };
   }, []);
 
   async function loadGuests(invId: string) {
@@ -47,6 +67,8 @@ function GuestsManagerContent() {
   }, [selectedInvId]);
 
   const currentInv = invitations.find((i) => i.id === selectedInvId);
+  const isPaid = isInvitationPaid(currentInv?.status);
+  const reachedFreeLimit = !isPaid && guests.length >= FREE_GUEST_LIMIT;
 
   const stats = useMemo(() => {
     const total = guests.length;
@@ -69,9 +91,20 @@ function GuestsManagerContent() {
   async function handleAddSingle(e: FormEvent) {
     e.preventDefault();
     if (!newName.trim() || !selectedInvId) return;
-    await api.createGuest({ invitationId: selectedInvId, name: newName, group: newGroup });
-    setNewName('');
-    loadGuests(selectedInvId);
+    setGuestError('');
+    if (reachedFreeLimit) {
+      setGuestError(
+        `ធៀបការមិនទាន់បង់ប្រាក់អាចបញ្ចូលភ្ញៀវបានត្រឹម ${FREE_GUEST_LIMIT} នាក់ប៉ុណ្ណោះ។ សូមបង់ប្រាក់តាម Telegram ដើម្បីបញ្ចូលភ្ញៀវគ្មានដែនកំណត់!`
+      );
+      return;
+    }
+    try {
+      await api.createGuest({ invitationId: selectedInvId, name: newName, group: newGroup });
+      setNewName('');
+      loadGuests(selectedInvId);
+    } catch (err) {
+      setGuestError(err instanceof Error ? err.message : 'មិនអាចបន្ថែមភ្ញៀវបានទេ');
+    }
   }
 
   async function handleBulkAdd(e: FormEvent) {
@@ -81,10 +114,24 @@ function GuestsManagerContent() {
       .map((s) => s.trim())
       .filter(Boolean);
     if (!names.length || !selectedInvId) return;
-    await api.bulkCreateGuests({ invitationId: selectedInvId, names, group: newGroup });
-    setBulkText('');
-    setShowBulk(false);
-    loadGuests(selectedInvId);
+    setGuestError('');
+    if (!isPaid && guests.length + names.length > FREE_GUEST_LIMIT) {
+      const remaining = Math.max(0, FREE_GUEST_LIMIT - guests.length);
+      setGuestError(
+        remaining === 0
+          ? `ធៀបការមិនទាន់បង់ប្រាក់អាចបញ្ចូលភ្ញៀវបានត្រឹម ${FREE_GUEST_LIMIT} នាក់ប៉ុណ្ណោះ។ សូមបង់ប្រាក់តាម Telegram ដើម្បីបញ្ចូលភ្ញៀវគ្មានដែនកំណត់!`
+          : `ធៀបការមិនទាន់បង់ប្រាក់នៅសល់កូតាភ្ញៀវតែ ${remaining} នាក់ទៀតប៉ុណ្ណោះ (អតិបរមា ${FREE_GUEST_LIMIT} នាក់)។ សូមបង់ប្រាក់តាម Telegram ដើម្បីបញ្ចូលភ្ញៀវគ្មានដែនកំណត់!`
+      );
+      return;
+    }
+    try {
+      await api.bulkCreateGuests({ invitationId: selectedInvId, names, group: newGroup });
+      setBulkText('');
+      setShowBulk(false);
+      loadGuests(selectedInvId);
+    } catch (err) {
+      setGuestError(err instanceof Error ? err.message : 'មិនអាចបន្ថែមភ្ញៀវបានទេ');
+    }
   }
 
   async function handleStatus(guest: Guest, status: GuestStatus) {
@@ -189,23 +236,48 @@ function GuestsManagerContent() {
         ))}
       </div>
 
+      {currentInv && (
+        <div className="mb-6">
+          <TelegramUpgradeBanner
+            status={currentInv.status}
+            currentCount={guests.length}
+            groomName={currentInv.groomName}
+            brideName={currentInv.brideName}
+            slug={currentInv.slug}
+            invitationId={currentInv.id}
+          />
+        </div>
+      )}
+
       <div className="bg-white rounded-2xl border border-[#EDE3DA] p-5 mb-6 shadow-sm">
+        {guestError && (
+          <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
+            {guestError}
+          </div>
+        )}
         <form onSubmit={handleAddSingle} className="flex flex-col sm:flex-row gap-3">
           <input
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
-            placeholder="ឈ្មោះភ្ញៀវ (ឧ. លោក សុខា និងភរិយា)"
-            className="flex-1 px-4 py-2.5 rounded-xl border border-[#E5D8CE] text-sm"
+            disabled={reachedFreeLimit}
+            placeholder={
+              reachedFreeLimit
+                ? `គ្រប់ ${FREE_GUEST_LIMIT} នាក់ហើយ — បង់ប្រាក់តាម Telegram ដើម្បីបន្ថែមទៀត`
+                : 'ឈ្មោះភ្ញៀវ (ឧ. លោក សុខា និងភរិយា)'
+            }
+            className="flex-1 px-4 py-2.5 rounded-xl border border-[#E5D8CE] text-sm disabled:bg-black/5 disabled:cursor-not-allowed"
           />
           <input
             value={newGroup}
             onChange={(e) => setNewGroup(e.target.value)}
+            disabled={reachedFreeLimit}
             placeholder="ក្រុម / លេខតុ"
-            className="sm:w-48 px-4 py-2.5 rounded-xl border border-[#E5D8CE] text-sm"
+            className="sm:w-48 px-4 py-2.5 rounded-xl border border-[#E5D8CE] text-sm disabled:bg-black/5 disabled:cursor-not-allowed"
           />
           <button
             type="submit"
-            className="px-5 py-2.5 rounded-xl bg-[#7A1C24] hover:bg-[#5C1219] text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5"
+            disabled={reachedFreeLimit}
+            className="px-5 py-2.5 rounded-xl bg-[#7A1C24] hover:bg-[#5C1219] text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <UserPlus className="w-4 h-4" /> បន្ថែមភ្ញៀវ
           </button>
@@ -220,12 +292,14 @@ function GuestsManagerContent() {
               rows={4}
               value={bulkText}
               onChange={(e) => setBulkText(e.target.value)}
+              disabled={reachedFreeLimit}
               placeholder={'អ្នកមីង សុខុម\nលោក វណ្ណា និងគ្រួសារ\nកញ្ញា ម៉ាលី'}
-              className="w-full px-4 py-2.5 rounded-xl border border-[#E5D8CE] text-sm"
+              className="w-full px-4 py-2.5 rounded-xl border border-[#E5D8CE] text-sm disabled:bg-black/5"
             />
             <button
               type="submit"
-              className="px-5 py-2 rounded-full bg-[#2B1B1D] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+              disabled={reachedFreeLimit}
+              className="px-5 py-2 rounded-full bg-[#2B1B1D] text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Plus className="w-3.5 h-3.5" /> បន្ថែមទាំងអស់
             </button>

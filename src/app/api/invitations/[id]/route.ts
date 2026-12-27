@@ -2,10 +2,15 @@ import { NextResponse } from 'next/server';
 import { loadDb, saveDb, slugify, verifyAdminRequest, verifyUserRequest } from '@/lib/db';
 import type { Invitation } from '@/types';
 
+export const dynamic = 'force-dynamic';
+
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  if (!verifyUserRequest(req) && !verifyAdminRequest(req)) {
+  const adminSession = verifyAdminRequest(req);
+  const userSession = verifyUserRequest(req);
+  if (!userSession && !adminSession) {
     return NextResponse.json({ error: 'សូមចូលប្រព័ន្ធជាមុនសិន' }, { status: 401 });
   }
+
   const { id } = await params;
   const db = await loadDb();
   const idx = db.invitations.findIndex((i) => i.id === id);
@@ -13,11 +18,22 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 
   const patch = (await req.json().catch(() => ({}))) as Partial<Invitation>;
   const existing = db.invitations[idx];
+
+  // Security: Only Admin tokens may modify payment status or view counters.
+  const safePatch: Partial<Invitation> = adminSession
+    ? patch
+    : (() => {
+        const { status: _blockedStatus, views: _blockedViews, ...rest } = patch;
+        return rest;
+      })();
+
   const updated: Invitation = {
     ...existing,
-    ...patch,
+    ...safePatch,
     id: existing.id,
-    slug: patch.slug ? slugify(patch.slug) : existing.slug,
+    status: adminSession && safePatch.status ? safePatch.status : existing.status,
+    views: adminSession && typeof safePatch.views === 'number' ? safePatch.views : existing.views,
+    slug: safePatch.slug ? slugify(safePatch.slug) : existing.slug,
     updatedAt: new Date().toISOString(),
   };
   db.invitations[idx] = updated;
@@ -26,7 +42,9 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 }
 
 export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  if (!verifyUserRequest(req) && !verifyAdminRequest(req)) {
+  const adminSession = verifyAdminRequest(req);
+  const userSession = verifyUserRequest(req);
+  if (!userSession && !adminSession) {
     return NextResponse.json({ error: 'សូមចូលប្រព័ន្ធជាមុនសិន' }, { status: 401 });
   }
   const { id } = await params;

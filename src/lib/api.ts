@@ -44,12 +44,22 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
     ...((options.headers as Record<string, string>) || {}),
   };
   const adminToken = getAdminToken();
-  if (adminToken && (url.startsWith('/api/admin') || url.startsWith('/api/guests') || url.startsWith('/api/invitations'))) {
-    headers['x-admin-token'] = adminToken;
-  }
   const userToken = getUserToken();
-  if (userToken && (url.startsWith('/api/auth') || url.startsWith('/api/invitations') || url.startsWith('/api/guests'))) {
+  if (adminToken && url.startsWith('/api/admin')) {
+    headers['x-admin-token'] = adminToken;
+  } else if (
+    userToken &&
+    (url.startsWith('/api/auth') ||
+      url.startsWith('/api/invitations') ||
+      url.startsWith('/api/guests'))
+  ) {
     headers['x-user-token'] = userToken;
+  } else if (
+    adminToken &&
+    !userToken &&
+    (url.startsWith('/api/guests') || url.startsWith('/api/invitations'))
+  ) {
+    headers['x-admin-token'] = adminToken;
   }
   const res = await fetch(url, { ...options, headers, cache: 'no-store' });
   const data = await res.json().catch(() => ({}));

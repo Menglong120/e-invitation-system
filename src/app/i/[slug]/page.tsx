@@ -6,7 +6,8 @@ import { useParams, useSearchParams } from 'next/navigation';
 import {
   CalendarPlus,
   Check,
-  Clock,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   Gift,
   Heart,
@@ -24,30 +25,31 @@ import {
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { api } from '@/lib/api';
+import { api, getAdminToken } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useSite } from '@/context/SiteContext';
 import { formatKhmerDate, toKhmerDigits } from '@/lib/khmerDate';
 import { dayLabel, monthGrid, monthLabel, weekdayLabels } from '@/lib/khmerCalendar';
 import { downloadInvitationIcs } from '@/lib/ics';
 import { CouplePhotoFrame } from '@/components/CouplePhotoFrame';
-import {
-  ChungDoiCoverRenderer,
-  inferCoverStyleForTemplate,
-} from '@/components/ChungDoiCoverRenderer';
+import { inferCoverStyleForTemplate } from '@/components/ChungDoiCoverRenderer';
 import { GuestNameFrame } from '@/components/GuestNameFrame';
 import { KhmerEnvelopeOpening } from '@/components/KhmerEnvelopeOpening';
+import {
+  inferFlowerStyleForTemplate,
+  KHMER_FLOWER_STYLES,
+  KhmerAgendaDisplay,
+  KhmerCenterCrest,
+  KhmerCountdownDisplay,
+  KhmerEditorialGallery,
+  KhmerPaperCard,
+} from '@/components/KhmerStationeryFrame';
 import { Skiper16 } from '@/components/ui/skiper-ui/skiper16';
+import { getSectionTheme, resolveSectionThemeId } from '@/components/sections/SectionThemes';
 import {
-  getSectionTheme,
-  resolveSectionThemeId,
-  SECTION_THEME_OPTIONS,
-} from '@/components/sections/SectionThemes';
-import {
+  AGENDA_STYLE_OPTIONS,
   COLOR_MOOD_PRESETS,
-  COVER_STYLE_OPTIONS,
-  KHMER_DIVIDERS,
-  PAGE_LAYOUT_STYLES,
+  COUNTDOWN_STYLE_OPTIONS,
   resolveDesign,
   resolvePalette,
 } from '@/lib/designPresets';
@@ -94,6 +96,11 @@ export default function InvitationViewPage() {
   const [styleSavedMsg, setStyleSavedMsg] = useState('');
   const [autoScroll, setAutoScroll] = useState(false);
   const [musicPlaying, setMusicPlaying] = useState(false);
+  const [isAdminSession, setIsAdminSession] = useState(false);
+
+  useEffect(() => {
+    setIsAdminSession(Boolean(getAdminToken()));
+  }, []);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [lightboxImg, setLightboxImg] = useState<string | null>(null);
   const [copiedBank, setCopiedBank] = useState(false);
@@ -202,6 +209,7 @@ export default function InvitationViewPage() {
     (liveTemplateId && allTemplates.find((t) => t.id === liveTemplateId)) || initialTemplate;
   const design = resolveDesign({
     coverStyle: inferCoverStyleForTemplate(activeTemplate.id),
+    flowerStyle: inferFlowerStyleForTemplate(activeTemplate.id),
     ...(inv.design || {}),
     ...liveDesignOverride,
   });
@@ -238,7 +246,11 @@ export default function InvitationViewPage() {
 
   const theme = getSectionTheme(resolveSectionThemeId(design.sectionTheme, design.coverStyle));
   const ink = theme.ink(p);
-  const frameBase = { radiusClass: cardRadiusClass, surfaceBg: cardSurfaceBg };
+  const frameBase = {
+    radiusClass: cardRadiusClass,
+    surfaceBg: cardSurfaceBg,
+    flowerStyle: design.flowerStyle,
+  };
   // Running index of visible sections (drives numbered / alternating theme details)
   let sectionCounter = 0;
   const countdownIdx = design.sections.countdown !== false ? sectionCounter++ : -1;
@@ -278,6 +290,14 @@ export default function InvitationViewPage() {
       ];
 
   const couplePhoto = inv.couplePhotoUrl || inv.photos?.[0];
+  const isOwner = Boolean(
+    user &&
+      inv.ownerEmail &&
+      (inv.ownerEmail === user.phone ||
+        (user.telegramUsername && inv.ownerEmail === `@${user.telegramUsername}`) ||
+        inv.ownerEmail === user.name)
+  );
+  const canManageInvitation = (isOwner || isAdminSession) && !guestNameFromUrl;
 
   async function handleRsvp(e: FormEvent) {
     e.preventDefault();
@@ -382,17 +402,13 @@ export default function InvitationViewPage() {
   if (stage === 'cover') {
     return (
       <div
-        className="min-h-screen flex items-center justify-center p-5 relative overflow-hidden"
+        className="min-h-screen flex items-center justify-center p-4 sm:p-6 relative overflow-hidden"
         style={{
-          backgroundColor: p.bg,
-          backgroundImage: 'url(/images/bg.png)',
-          backgroundSize: 'cover',
-          backgroundPosition: 'center',
+          backgroundColor: p.primary,
+          backgroundImage:
+            'radial-gradient(circle at 50% 0%, rgba(255,255,255,0.12), rgba(0,0,0,0.28) 100%)',
         }}
       >
-        <div className="absolute inset-0" style={{ backgroundColor: `${p.bg}CC` }} />
-        <FloatingGoldPetals color={p.accent} />
-
         <motion.div
           initial={{ opacity: 0, y: 28, scale: 0.94 }}
           animate={
@@ -401,87 +417,80 @@ export default function InvitationViewPage() {
               : { opacity: 1, y: 0, scale: 1 }
           }
           transition={{ duration: 0.75, ease: LUXURY_EASE }}
-          className="relative z-10 max-w-md w-full rounded-[2rem] p-7 sm:p-9 text-center shadow-2xl border-2 backdrop-blur-sm overflow-hidden"
-          style={{
-            backgroundColor: `${p.surface}F4`,
-            borderColor: p.accent,
-            perspective: 1000,
-          }}
+          className="relative z-10 max-w-lg w-full"
+          style={{ perspective: 1000 }}
         >
-          <motion.img
-            src="/images/Frame_1.png"
-            alt="Khmer Wedding Emblem"
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.7, delay: 0.1, ease: LUXURY_EASE }}
-            className="w-20 h-20 object-contain mx-auto mb-3 relative z-10"
-          />
-
-          <p className="text-xs font-semibold tracking-wide" style={{ color: p.muted }}>
-            {isKm ? 'សិរីមង្គលអាពាហ៍ពិពាហ៍' : 'THE WEDDING OF'}
-          </p>
-
-          <motion.h1
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.7, delay: 0.2, ease: LUXURY_EASE }}
-            className="mt-3 font-khmer-display text-2xl sm:text-3xl leading-relaxed"
-            style={{ color: p.primary }}
+          <KhmerPaperCard
+            inkColor={p.primary}
+            paperColor="#F5F1E6"
+            flowerStyle={design.flowerStyle}
+            className="text-center"
           >
-            {inv.groomName}
-            <span className="block text-base my-0.5 opacity-70">&amp;</span>
-            {inv.brideName}
-          </motion.h1>
+            <p className="text-xs font-semibold tracking-wider text-[#5A6475]">
+              {isKm ? 'សិរីមង្គលអាពាហ៍ពិពាហ៍' : 'THE WEDDING OF'}
+            </p>
 
-          <RevealOrnament
-            src="/images/divider_2.png"
-            alt="Khmer Kbach Divider"
-            className="w-48 mx-auto my-4 opacity-90"
-          />
+            <motion.h1
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.7, delay: 0.15, ease: LUXURY_EASE }}
+              className="mt-3 font-khmer-display text-2xl sm:text-3xl leading-relaxed"
+              style={{ color: p.primary }}
+            >
+              {inv.groomName}
+              <span className="block text-base my-0.5 opacity-65">&amp;</span>
+              {inv.brideName}
+            </motion.h1>
 
-          {/* Personalized Guest Frame */}
-          <GuestNameFrame
-            label={isKm ? 'សូមគោរពអញ្ជើញ' : 'Cordially Inviting'}
-            name={guestNameFromUrl || (isKm ? 'ភ្ញៀវកិត្តិយសជាទីគោរព' : 'Honored Guest')}
-            color={p.primary}
-            mutedColor={p.muted}
-          />
+            <KhmerCenterCrest
+              color={p.primary}
+              flowerStyle={design.flowerStyle}
+              compact
+              className="my-4!"
+            />
 
-          <p className="mt-3 text-xs font-medium" style={{ color: p.muted }}>
-            {formattedDate}
-          </p>
+            {/* Personalized Guest Frame */}
+            <GuestNameFrame
+              label={isKm ? 'សូមគោរពអញ្ជើញ' : 'Cordially Inviting'}
+              name={guestNameFromUrl || (isKm ? 'ភ្ញៀវកិត្តិយសជាទីគោរព' : 'Honored Guest')}
+              color={p.primary}
+              mutedColor="#5A6475"
+            />
 
-          {/* Embossed Wax Seal Button */}
-          <motion.button
-            type="button"
-            onClick={handleOpenCover}
-            whileHover={{ scale: 1.08 }}
-            whileTap={{ scale: 0.94 }}
-            animate={isOpeningCover ? { scale: 1.35, rotate: 180, opacity: 0 } : {}}
-            transition={{ duration: 0.55, ease: LUXURY_EASE }}
-            className="mt-5 w-14 h-14 mx-auto rounded-full flex items-center justify-center text-white text-xl border-2 shadow-lg animate-seal-pulse cursor-pointer"
-            style={{ backgroundColor: p.primary, borderColor: p.accent }}
-            aria-label="Open Wax Seal"
-          >
-            {activeTemplate.sealText || '♥'}
-          </motion.button>
+            <p className="mt-3 text-xs font-medium text-[#4A5568]">{formattedDate}</p>
 
-          <motion.button
-            onClick={handleOpenCover}
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
-            className="mt-4 w-full py-3.5 px-6 rounded-full text-white font-semibold text-sm inline-flex items-center justify-center gap-2 shadow-lg btn-shimmer cursor-pointer"
-            style={{ backgroundColor: p.primary }}
-          >
-            <MailOpen className="w-4 h-4" />
-            {isOpeningCover
-              ? isKm
-                ? 'កំពុងបើកធៀបការ...'
-                : 'Opening...'
-              : isKm
-                ? 'បើកធៀបការអនឡាញ'
-                : 'Open Wedding Invitation'}
-          </motion.button>
+            {/* Embossed Wax Seal Button */}
+            <motion.button
+              type="button"
+              onClick={handleOpenCover}
+              whileHover={{ scale: 1.08 }}
+              whileTap={{ scale: 0.94 }}
+              animate={isOpeningCover ? { scale: 1.35, rotate: 180, opacity: 0 } : {}}
+              transition={{ duration: 0.55, ease: LUXURY_EASE }}
+              className="mt-5 w-14 h-14 mx-auto rounded-full flex items-center justify-center text-white text-xl border-2 shadow-lg animate-seal-pulse cursor-pointer"
+              style={{ backgroundColor: p.primary, borderColor: p.accent }}
+              aria-label="Open Wax Seal"
+            >
+              {activeTemplate.sealText || '♥'}
+            </motion.button>
+
+            <motion.button
+              onClick={handleOpenCover}
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+              className="mt-4 w-full py-3.5 px-6 rounded-sm text-white font-semibold text-sm inline-flex items-center justify-center gap-2 shadow-lg btn-shimmer cursor-pointer"
+              style={{ backgroundColor: p.primary }}
+            >
+              <MailOpen className="w-4 h-4" />
+              {isOpeningCover
+                ? isKm
+                  ? 'កំពុងបើកធៀបការ...'
+                  : 'Opening...'
+                : isKm
+                  ? 'បើកធៀបការអនឡាញ'
+                  : 'Open Wedding Invitation'}
+            </motion.button>
+          </KhmerPaperCard>
         </motion.div>
       </div>
     );
@@ -492,65 +501,64 @@ export default function InvitationViewPage() {
     <div
       className="min-h-screen pb-24 relative"
       style={{
-        backgroundColor: p.bg,
-        color: p.text,
+        backgroundColor: p.primary,
+        color: '#252C37',
         backgroundImage:
-          design.backdropStyle === 'botanical'
-            ? 'url(/images/bg.png)'
-            : design.backdropStyle === 'silk-gradient'
-            ? `radial-gradient(circle at top, ${p.accent}33, ${p.bg} 65%)`
-            : 'none',
+          'radial-gradient(circle at 50% 0%, rgba(255,255,255,0.10), rgba(0,0,0,0.26) 100%)',
         backgroundAttachment: 'fixed',
-        backgroundSize: 'cover',
       }}
     >
-      <div
-        className="fixed inset-0 pointer-events-none"
-        style={{
-          backgroundColor:
-            design.backdropStyle === 'botanical' ? `${p.bg}D9` : 'transparent',
-        }}
-      />
       <ScrollProgressBar color={p.accent} />
       {design.showPetals && <FloatingGoldPetals color={p.accent} />}
 
       {/* Floating Top Bar */}
-      <div className="sticky top-0 z-30 backdrop-blur-md bg-white/85 border-b border-black/5 px-4 py-2.5">
-        <div className="max-w-2xl mx-auto flex items-center justify-between gap-2 text-xs">
-          <Link href="/" className="font-semibold hover:underline" style={{ color: p.primary }}>
-            ← {isKm ? 'ទំព័រដើម' : 'Home'}
-          </Link>
+      <div className="sticky top-0 z-30 backdrop-blur-md bg-black/30 border-b border-white/15 px-4 py-2.5 text-white">
+        <div
+          className={`max-w-2xl mx-auto flex items-center gap-2 text-xs ${
+            canManageInvitation ? 'justify-between' : 'justify-center'
+          }`}
+        >
+          {canManageInvitation && (
+            <Link
+              href={isAdminSession ? '/admin' : '/dashboard'}
+              className="font-semibold text-white hover:underline"
+            >
+              ← {isAdminSession ? 'Admin' : isKm ? 'ធៀបការរបស់ខ្ញុំ' : 'Dashboard'}
+            </Link>
+          )}
 
           <div className="flex items-center gap-1.5">
             {hasMusic && (
               <button
                 type="button"
                 onClick={toggleMusic}
-                className="px-2.5 py-1 rounded-full border border-black/15 bg-white text-[#2B1B1D] hover:bg-black/5 inline-flex items-center gap-1 font-semibold cursor-pointer"
+                className="px-2.5 py-1 rounded-full border border-white/20 bg-white/15 text-white hover:bg-white/25 inline-flex items-center gap-1 font-semibold cursor-pointer"
                 title={inv.music?.title || 'តន្ត្រីមង្គលការ'}
               >
                 {musicPlaying ? (
-                  <Volume2 className="w-3.5 h-3.5 text-[#7A1C24] animate-pulse" />
+                  <Volume2 className="w-3.5 h-3.5 text-amber-200 animate-pulse" />
                 ) : (
-                  <VolumeX className="w-3.5 h-3.5 text-[#8B7376]" />
+                  <VolumeX className="w-3.5 h-3.5 text-white/75" />
                 )}
                 <span className="hidden sm:inline max-w-[90px] truncate">
                   {inv.music?.title || (isKm ? 'តន្ត្រី' : 'Music')}
                 </span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => setStyleDrawerOpen((v) => !v)}
-              className="px-2.5 py-1 rounded-full border border-black/15 bg-white text-[#2B1B1D] hover:bg-black/5 inline-flex items-center gap-1 font-semibold cursor-pointer"
-              title="ប្តូរម៉ូដ និងស្ទីលធៀបការ"
-            >
-              <Palette className="w-3.5 h-3.5 text-[#7A1C24]" />
-              <span>{isKm ? 'ម៉ូដ & ស្ទីល' : 'Style'}</span>
-            </button>
+            {canManageInvitation && (
+              <button
+                type="button"
+                onClick={() => setStyleDrawerOpen((v) => !v)}
+                className="px-2.5 py-1 rounded-full border border-white/20 bg-white/15 text-white hover:bg-white/25 inline-flex items-center gap-1 font-semibold cursor-pointer"
+                title="ប្តូរម៉ូដ និងស្ទីលធៀបការ"
+              >
+                <Palette className="w-3.5 h-3.5 text-amber-200" />
+                <span>{isKm ? 'ម៉ូដ & ស្ទីល' : 'Style'}</span>
+              </button>
+            )}
             <button
               onClick={() => setAutoScroll((v) => !v)}
-              className="px-2.5 py-1 rounded-full border border-black/10 bg-white hover:bg-black/5 inline-flex items-center gap-1 font-medium"
+              className="px-2.5 py-1 rounded-full border border-white/20 bg-white/15 text-white hover:bg-white/25 inline-flex items-center gap-1 font-medium cursor-pointer"
               title="Auto Scroll"
             >
               {autoScroll ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
@@ -558,253 +566,179 @@ export default function InvitationViewPage() {
             </button>
             <button
               onClick={() => setLocale((l) => (l === 'km' ? 'en' : 'km'))}
-              className="px-2.5 py-1 rounded-full border border-black/10 bg-white hover:bg-black/5 font-semibold"
+              className="px-2.5 py-1 rounded-full border border-white/20 bg-white/15 text-white hover:bg-white/25 font-semibold cursor-pointer"
             >
               {isKm ? 'EN' : 'ខ្មែរ'}
             </button>
             <button
               onClick={handleDownloadIcs}
-              className="px-2.5 py-1 rounded-full border border-black/10 bg-white hover:bg-black/5 inline-flex items-center gap-1 font-medium"
+              className="px-2.5 py-1 rounded-full border border-white/20 bg-white/15 text-white hover:bg-white/25 inline-flex items-center gap-1 font-medium cursor-pointer"
             >
               <CalendarPlus className="w-3 h-3" />
               <span className="hidden sm:inline">{isKm ? 'រក្សាទុកថ្ងៃ' : 'Save Date'}</span>
             </button>
-            {user ? (
+            {canManageInvitation && (
               <Link
                 href={`/edit/${inv.id}`}
-                className="px-3 py-1 rounded-full text-white font-semibold"
-                style={{ backgroundColor: p.primary }}
+                className="px-3 py-1 rounded-full bg-[#F5F1E6] font-semibold"
+                style={{ color: p.primary }}
               >
                 {isKm ? 'កែសម្រួល' : 'Edit'}
-              </Link>
-            ) : (
-              <Link
-                href="/login?next=/create"
-                className="px-3 py-1 rounded-full text-white font-semibold"
-                style={{ backgroundColor: p.primary }}
-              >
-                {isKm ? 'បង្កើតធៀបការ' : 'Create Yours'}
               </Link>
             )}
           </div>
         </div>
       </div>
 
-      <div className="relative z-10 max-w-2xl mx-auto px-4 pt-8 space-y-8">
-        {/* COVER & COUPLE FRAME — Adapts across all 4 Page Layout Styles */}
+      {/* BIG FULL-WIDTH HERO COUPLE PHOTO ON TOP (Unified across all templates) */}
+      {inv.coverMode !== 'text' && couplePhoto && (
         <motion.section
-          key={activeLayout}
-          initial={{ opacity: 0, y: 36, scale: 0.96 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
           transition={{ duration: 0.85, ease: LUXURY_EASE }}
-          className={`${cardRadiusClass} ${
-            isEditorial ? 'overflow-hidden p-0' : 'p-7 sm:p-11'
-          } text-center shadow-xl border backdrop-blur-sm`}
-          style={{ backgroundColor: cardSurfaceBg, borderColor: `${p.accent}AA` }}
+          className="relative w-full h-[76vh] min-h-[500px] sm:h-[84vh] max-h-[820px] overflow-hidden flex items-end justify-center"
         >
-          {isEditorial && couplePhoto ? (
-            <div>
-              <div className="relative h-[420px] sm:h-[480px] w-full overflow-hidden">
-                <img
-                  src={couplePhoto}
-                  alt={`${inv.groomName} & ${inv.brideName}`}
-                  className="w-full h-full object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-black/15 flex flex-col items-center justify-end p-8 text-white">
-                  <p className="text-[11px] uppercase tracking-[0.3em] text-[#E5C687]">
-                    {isKm ? 'សិរីមង្គលអាពាហ៍ពិពាហ៍' : 'THE WEDDING OF'}
-                  </p>
-                  <h1 className="mt-2 font-khmer-display text-3xl sm:text-4xl leading-relaxed text-white">
-                    {inv.groomName} &amp; {inv.brideName}
-                  </h1>
-                  <p className="mt-2 text-xs text-white/85">{formattedDate}</p>
-                </div>
-              </div>
-              <div className="p-7 sm:p-10">
-                {guestNameFromUrl && (
-                  <div className="mb-5">
-                    <GuestNameFrame
-                      label={isKm ? 'សូមគោរពអញ្ជើញ' : 'Honored Guest'}
-                      name={guestNameFromUrl}
-                      color={p.primary}
-                      mutedColor={p.muted}
-                    />
-                  </div>
-                )}
-                {(inv.groomParents || inv.brideParents) && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 py-5 border-y border-black/10 text-xs">
-                    <div>
-                      <div className="opacity-65">
-                        {isKm ? 'មាតាបិតាខាងប្រុស' : "Groom's Parents"}
-                      </div>
-                      <div className="mt-1 font-semibold text-sm">{inv.groomParents}</div>
-                    </div>
-                    <div>
-                      <div className="opacity-65">
-                        {isKm ? 'មាតាបិតាខាងស្រី' : "Bride's Parents"}
-                      </div>
-                      <div className="mt-1 font-semibold text-sm">{inv.brideParents}</div>
-                    </div>
-                  </div>
-                )}
-                <p className="mt-5 text-sm leading-relaxed max-w-lg mx-auto" style={{ color: p.muted }}>
-                  {inv.greetingMessage}
-                </p>
-              </div>
+          <img
+            src={couplePhoto}
+            alt={`${inv.groomName} & ${inv.brideName}`}
+            className="absolute inset-0 w-full h-full object-cover object-center"
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              background: `linear-gradient(to bottom, rgba(0,0,0,0.32) 0%, rgba(0,0,0,0.08) 38%, rgba(0,0,0,0.62) 78%, ${p.primary} 100%)`,
+            }}
+          />
+
+          <motion.div
+            initial={{ opacity: 0, y: 22 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.85, delay: 0.15, ease: LUXURY_EASE }}
+            className="relative z-10 max-w-2xl w-full mx-auto px-5 pb-10 sm:pb-14 text-center text-white"
+          >
+            <p className="text-xs sm:text-sm tracking-[0.22em] uppercase text-[#F5E6C8] font-medium drop-shadow-xs">
+              {isKm ? 'សិរីមង្គលអាពាហ៍ពិពាហ៍' : 'THE WEDDING OF'}
+            </p>
+
+            <h1 className="mt-3 font-khmer-display text-3xl sm:text-5xl leading-relaxed text-white drop-shadow-[0_4px_18px_rgba(0,0,0,0.45)]">
+              {inv.groomName}
+              <span className="inline-block mx-2.5 sm:mx-3.5 text-2xl sm:text-3xl text-[#F5E6C8]">
+                &amp;
+              </span>
+              {inv.brideName}
+            </h1>
+
+            <div className="mt-4 flex items-center justify-center gap-3 text-[#F5E6C8]/90" aria-hidden>
+              <span className="h-px w-12 sm:w-16 bg-[#F5E6C8]/70" />
+              <span className="w-2 h-2 rotate-45 bg-[#F5E6C8]" />
+              <span className="h-px w-12 sm:w-16 bg-[#F5E6C8]/70" />
             </div>
-          ) : design.coverStyle !== 'khmer-gold-frame' && !isArch ? (
-            <div>
-              <ChungDoiCoverRenderer
-                style={design.coverStyle}
-                palette={p}
-                groomName={inv.groomName}
-                brideName={inv.brideName}
-                photoUrl={couplePhoto}
-                secondPhotoUrl={inv.photos?.[1]}
-                sealText={activeTemplate.sealText}
-                dateText={formattedDate}
-              />
-              {guestNameFromUrl && (
-                <div className="my-5">
-                  <GuestNameFrame
-                    label={isKm ? 'សូមគោរពអញ្ជើញ' : 'Honored Guest'}
-                    name={guestNameFromUrl}
-                    color={p.primary}
-                    mutedColor={p.muted}
-                  />
-                </div>
-              )}
-              {(inv.groomParents || inv.brideParents) && (
-                <div
-                  className="grid grid-cols-1 sm:grid-cols-2 gap-4 py-5 border-y text-xs mt-4"
-                  style={{ borderColor: `${p.accent}33` }}
-                >
-                  <div>
-                    <div className="opacity-65">
-                      {isKm ? 'មាតាបិតាខាងប្រុស' : "Groom's Parents"}
-                    </div>
-                    <div className="mt-1 font-semibold text-sm">{inv.groomParents}</div>
-                  </div>
-                  <div>
-                    <div className="opacity-65">
-                      {isKm ? 'មាតាបិតាខាងស្រី' : "Bride's Parents"}
-                    </div>
-                    <div className="mt-1 font-semibold text-sm">{inv.brideParents}</div>
-                  </div>
-                </div>
-              )}
-              <p className="mt-5 text-sm leading-relaxed max-w-lg mx-auto" style={{ color: p.muted }}>
-                {inv.greetingMessage}
+
+            <p className="mt-3.5 text-sm sm:text-base font-medium text-white/95 drop-shadow-xs">
+              {formattedDate}
+            </p>
+            {inv.venueName && (
+              <p className="mt-1 text-xs sm:text-sm text-white/80 drop-shadow-xs">
+                {inv.venueName}
               </p>
-            </div>
-          ) : (
-            <>
-              <img
-                src="/images/Frame_1.png"
-                alt="Khmer Royal Crest"
-                className="w-16 h-16 object-contain mx-auto mb-3"
-              />
-
-              <p className="text-xs font-semibold" style={{ color: p.muted }}>
-                {isKm ? 'សិរីមង្គលអាពាហ៍ពិពាហ៍' : 'WEDDING INVITATION'}
-              </p>
-
-              {inv.coverMode !== 'text' && couplePhoto && (
-                isArch ? (
-                  <div
-                    className="w-56 h-72 sm:w-64 sm:h-80 mx-auto my-5 rounded-t-full overflow-hidden border-4 shadow-xl p-1.5"
-                    style={{ borderColor: p.accent, backgroundColor: p.bg }}
-                  >
-                    <img
-                      src={couplePhoto}
-                      alt={`${inv.groomName} & ${inv.brideName}`}
-                      className="w-full h-full object-cover rounded-t-full"
-                    />
-                  </div>
-                ) : (
-                  <div
-                    className="w-60 h-72 sm:w-72 sm:h-80 mx-auto my-5 p-1.5 rounded-t-[2.4rem] rounded-b-2xl border-2 shadow-xl"
-                    style={{ borderColor: p.accent, backgroundColor: p.surface }}
-                  >
-                    <div
-                      className="relative w-full h-full rounded-t-[2rem] rounded-b-xl overflow-hidden border flex items-center justify-center bg-[#1A1416]"
-                      style={{ borderColor: `${p.accent}66` }}
-                    >
-                      <img
-                        src={couplePhoto}
-                        alt=""
-                        aria-hidden
-                        className="absolute inset-0 w-full h-full object-cover scale-110 blur-lg opacity-45 pointer-events-none"
-                      />
-                      <img
-                        src={couplePhoto}
-                        alt={`${inv.groomName} & ${inv.brideName}`}
-                        className="relative z-10 max-h-full max-w-full object-contain"
-                      />
-                    </div>
-                  </div>
-                )
-              )}
-
-              <h1
-                className="mt-2 font-khmer-display text-2xl sm:text-4xl leading-relaxed"
-                style={{ color: p.primary }}
-              >
-                {inv.groomName}
-                <span className="inline-block mx-2.5 text-xl opacity-75">&amp;</span>
-                {inv.brideName}
-              </h1>
-
-              <img
-                src={design.dividerImage}
-                alt="Khmer Kbach Divider"
-                className="w-56 mx-auto my-5 opacity-90"
-              />
-
-              {guestNameFromUrl && (
-                <div className="mb-5">
-                  <GuestNameFrame
-                    label={isKm ? 'សូមគោរពអញ្ជើញ' : 'Honored Guest'}
-                    name={guestNameFromUrl}
-                    color={p.primary}
-                    mutedColor={p.muted}
-                  />
-                </div>
-              )}
-
-              {(inv.groomParents || inv.brideParents) && (
-                <div
-                  className="grid grid-cols-1 sm:grid-cols-2 gap-4 py-5 border-y text-xs"
-                  style={{ borderColor: `${p.accent}33` }}
-                >
-                  <div>
-                    <div className="opacity-65">
-                      {isKm ? 'មាតាបិតាខាងប្រុស' : "Groom's Parents"}
-                    </div>
-                    <div className="mt-1 font-semibold text-sm">{inv.groomParents}</div>
-                  </div>
-                  <div>
-                    <div className="opacity-65">
-                      {isKm ? 'មាតាបិតាខាងស្រី' : "Bride's Parents"}
-                    </div>
-                    <div className="mt-1 font-semibold text-sm">{inv.brideParents}</div>
-                  </div>
-                </div>
-              )}
-
-              <p className="mt-5 text-sm leading-relaxed max-w-lg mx-auto" style={{ color: p.muted }}>
-                {inv.greetingMessage}
-              </p>
-
-              <div
-                className="mt-6 inline-block px-5 py-2.5 rounded-full text-xs font-semibold border"
-                style={{ backgroundColor: p.bg, borderColor: p.accent, color: p.primary }}
-              >
-                {formattedDate}
-              </div>
-            </>
-          )}
+            )}
+          </motion.div>
         </motion.section>
+      )}
+
+      <div className="relative z-10 max-w-2xl mx-auto px-3 sm:px-5 pt-6 sm:pt-8 space-y-6 sm:space-y-8">
+        {/* CARD 1: FORMAL KHMER PARENTS & INVITATION CARD (Signature Stationery Layout) */}
+        <motion.div
+          key={activeLayout}
+          initial={{ opacity: 0, y: 28, scale: 0.97 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.75, ease: LUXURY_EASE }}
+        >
+          <KhmerPaperCard
+            inkColor={p.primary}
+            paperColor="#F5F1E6"
+            flowerStyle={design.flowerStyle}
+            className="text-center"
+          >
+            {/* Two-Column Parents Header */}
+            {(inv.groomParents || inv.brideParents) && (
+              <div className="grid grid-cols-2 gap-4 sm:gap-10 text-center pt-1">
+                <div>
+                  <div className="text-xs sm:text-sm text-[#5A6475]">
+                    {isKm ? 'ឪពុកម្តាយកូនកំលោះ' : "Groom's Parents"}
+                  </div>
+                  <div className="mt-1.5 text-sm sm:text-lg font-medium text-[#222833] leading-relaxed">
+                    {inv.groomParents}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs sm:text-sm text-[#5A6475]">
+                    {isKm ? 'ឪពុកម្តាយកូនក្រមុំ' : "Bride's Parents"}
+                  </div>
+                  <div className="mt-1.5 text-sm sm:text-lg font-medium text-[#222833] leading-relaxed">
+                    {inv.brideParents}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Central Khmer Floral Crest */}
+            <KhmerCenterCrest
+              color={p.primary}
+              flowerStyle={design.flowerStyle}
+              className="my-6 sm:my-7"
+            />
+
+            {/* Formal Moul Heading */}
+            <h2
+              className="font-khmer-display text-xl sm:text-3xl leading-relaxed tracking-wide"
+              style={{ color: '#4A5568' }}
+            >
+              {isKm ? 'មានកិត្តិយសសូមគោរពអញ្ជើញ' : 'Cordially Invite You'}
+            </h2>
+
+            {/* Formal Greeting Message */}
+            <p className="mt-4 text-sm sm:text-base leading-loose max-w-lg mx-auto text-[#2D3440]">
+              {inv.greetingMessage ||
+                (isKm
+                  ? 'យើងខ្ញុំមានកិត្តិយសសូមគោរពអញ្ជើញចូលរួមជាអធិបតី និងជាភ្ញៀវកិត្តិយស ដើម្បីប្រសិទ្ធពរជ័យសិរីមង្គលដល់គូស្វាមីភរិយាថ្មី។'
+                  : 'We cordially invite you to honor us with your presence and blessings as we celebrate the union of our children.')}
+            </p>
+
+            {/* Personalized Guest Frame (when opened via personalized guest link) */}
+            {guestNameFromUrl && (
+              <div className="mt-6">
+                <GuestNameFrame
+                  label={isKm ? 'សូមគោរពអញ្ជើញ' : 'Honored Guest'}
+                  name={guestNameFromUrl}
+                  color={p.primary}
+                  mutedColor="#5A6475"
+                />
+              </div>
+            )}
+
+            {/* Couple Names & Date Footer */}
+            <div
+              className="mt-7 font-khmer-display text-2xl sm:text-3xl leading-relaxed"
+              style={{ color: p.primary }}
+            >
+              {inv.groomName}
+              <span className="inline-block mx-2.5 text-lg opacity-65">&amp;</span>
+              {inv.brideName}
+            </div>
+
+            <div
+              className="mt-4 inline-block px-5 py-2 text-xs sm:text-sm font-medium border"
+              style={{
+                borderColor: `${p.primary}44`,
+                color: p.primary,
+                backgroundColor: 'rgba(255,255,255,0.45)',
+              }}
+            >
+              {formattedDate}
+            </div>
+          </KhmerPaperCard>
+        </motion.div>
 
         {/* LIVE KHMER COUNTDOWN & INTERACTIVE KHMER CALENDAR */}
         {design.sections.countdown !== false && (
@@ -813,62 +747,23 @@ export default function InvitationViewPage() {
             <theme.Heading
               p={p}
               index={countdownIdx}
+              flowerStyle={design.flowerStyle}
               title={isKm ? 'រាប់ថយក្រោយថ្ងៃសិរីមង្គល' : 'Counting Down To Our Big Day'}
               dividerSrc="/images/divider_3.png"
             />
 
-            <div
-              className={
-                design.countdownStyle === 'minimal'
-                  ? 'flex items-center justify-center gap-6 sm:gap-10 mt-5 py-3 border-y text-center'
-                  : 'grid grid-cols-4 gap-2.5 sm:gap-4 mt-5 text-center'
-              }
-              style={design.countdownStyle === 'minimal' ? { borderColor: `${p.accent}55` } : {}}
-            >
-              {[
+            <KhmerCountdownDisplay
+              units={[
                 { val: days, label: isKm ? 'ថ្ងៃ' : 'Days' },
                 { val: hours, label: isKm ? 'ម៉ោង' : 'Hours' },
                 { val: minutes, label: isKm ? 'នាទី' : 'Mins' },
                 { val: seconds, label: isKm ? 'វិនាទី' : 'Secs' },
-              ].map((unit, idx) => {
-                const tile = theme.tile(p, idx);
-                const boxed = design.countdownStyle === 'boxes';
-                return (
-                  <StaggerItem
-                    key={unit.label}
-                    index={idx}
-                    className={design.countdownStyle === 'circles' ? 'flex items-center justify-center' : ''}
-                  >
-                    <div
-                      style={
-                        boxed
-                          ? tile.style
-                          : design.countdownStyle === 'circles'
-                          ? { backgroundColor: theme.panel(p).style.backgroundColor, borderColor: `${p.accent}88` }
-                          : {}
-                      }
-                      className={
-                        boxed
-                          ? tile.className
-                          : design.countdownStyle === 'circles'
-                          ? 'w-16 h-16 sm:w-20 sm:h-20 rounded-full border-2 flex flex-col items-center justify-center shadow-sm'
-                          : ''
-                      }
-                    >
-                      <div
-                        className={`text-xl sm:text-3xl font-bold ${theme.numberFont || ''}`}
-                        style={{ color: boxed ? tile.numColor : ink.strong }}
-                      >
-                        {isKm
-                          ? toKhmerDigits(String(unit.val).padStart(2, '0'))
-                          : String(unit.val).padStart(2, '0')}
-                      </div>
-                      <div className="text-[11px] mt-0.5 opacity-75">{unit.label}</div>
-                    </div>
-                  </StaggerItem>
-                );
-              })}
-            </div>
+              ]}
+              style={design.countdownStyle}
+              inkColor={p.primary}
+              accentColor={p.accent}
+              isKm={isKm}
+            />
 
             {/* Interactive Khmer Month Calendar */}
             <div
@@ -911,76 +806,31 @@ export default function InvitationViewPage() {
         </RevealSection>
         )}
 
-        {/* AUTHENTIC KHMER WEDDING CEREMONY AGENDA */}
+        {/* AUTHENTIC KHMER WEDDING CEREMONY AGENDA (5 Stationery Styles) */}
         {design.sections.agenda !== false && (
         <RevealSection>
           <theme.Frame p={p} base={frameBase} index={agendaIdx}>
-            <theme.Heading
-              p={p}
-              index={agendaIdx}
-              title={isKm ? 'កម្មវិធីសិរីមង្គលអាពាហ៍ពិពាហ៍' : 'Wedding Ceremony Agenda'}
-              dividerSrc="/images/divider_4.png"
-            />
-
-            {design.agendaStyle === 'timeline' ? (
-              <div
-                className="mt-6 relative pl-6 border-l-2 space-y-6"
-                style={{ borderColor: p.accent }}
-              >
-                {agenda.map((item, idx) => (
-                  <StaggerItem key={idx} index={idx}>
-                    <div className="relative">
-                      <span
-                        className="absolute -left-[31px] top-1 w-3.5 h-3.5 rounded-full border-2"
-                        style={{ backgroundColor: ink.btnBg, borderColor: p.accent }}
-                      />
-                      <div className="text-xs font-bold" style={{ color: ink.strong }}>
-                        {item.time}
-                      </div>
-                      <div className="font-semibold text-sm mt-0.5">{item.title}</div>
-                      {item.description && (
-                        <p className="text-xs opacity-75 mt-1 leading-relaxed">
-                          {item.description}
-                        </p>
-                      )}
-                    </div>
-                  </StaggerItem>
-                ))}
-              </div>
-            ) : (
-              <div className="mt-6 space-y-4">
-                {agenda.map((item, idx) => (
-                  <StaggerItem key={idx} index={idx}>
-                    <div
-                      className={`flex gap-4 p-4 ${theme.panel(p).className}`}
-                      style={theme.panel(p).style}
-                    >
-                      <div
-                        className="w-24 sm:w-28 shrink-0 text-xs font-bold flex items-start gap-1 pt-0.5"
-                        style={{ color: ink.strong }}
-                      >
-                        <Clock className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-                        <span>{item.time}</span>
-                      </div>
-                      <div className="flex-1">
-                        <div className="font-semibold text-sm">{item.title}</div>
-                        {item.description && (
-                          <p className="text-xs opacity-75 mt-1 leading-relaxed">
-                            {item.description}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  </StaggerItem>
-                ))}
-              </div>
-            )}
+            <div className="pt-1">
+              <KhmerAgendaDisplay
+                items={agenda}
+                style={design.agendaStyle}
+                inkColor={p.primary}
+                dateHeading={formattedDate}
+                isKm={isKm}
+              />
+            </div>
 
             {/* Venue & Google Maps */}
-            <div className="mt-7 pt-6 border-t text-center" style={{ borderColor: `${p.accent}44` }}>
-              <div className="text-xs opacity-65">{isKm ? 'ទីតាំងប្រារព្ធពិធី' : 'Venue'}</div>
-              <div className="font-bold text-base mt-1">{inv.venueName}</div>
-              <div className="text-xs opacity-75 mt-1">{inv.venueAddress}</div>
+            <KhmerCenterCrest
+              color={p.primary}
+              flowerStyle={design.flowerStyle}
+              compact
+              className="my-6!"
+            />
+            <div className="text-center">
+              <div className="text-xs text-[#5A6475]">{isKm ? 'ទីតាំងប្រារព្ធពិធី' : 'Venue'}</div>
+              <div className="font-bold text-base mt-1 text-[#222833]">{inv.venueName}</div>
+              <div className="text-xs text-[#5A6475] mt-1">{inv.venueAddress}</div>
               {inv.mapUrl && (
                 <a
                   href={inv.mapUrl}
@@ -998,13 +848,14 @@ export default function InvitationViewPage() {
         </RevealSection>
         )}
 
-        {/* STORY & PHOTO ALBUM (Skiper16 Sticky Stacked Cards + Lightbox) */}
+        {/* STORY & PHOTO ALBUM (Fine-Art Editorial Collage + Lightbox) */}
         {((design.sections.story !== false && inv.loveStory) ||
           (design.sections.gallery !== false && inv.photos && inv.photos.length > 0)) && (
-          <theme.Frame p={p} base={frameBase} index={storyIdx} className="overflow-visible!">
+          <theme.Frame p={p} base={frameBase} index={storyIdx}>
             <theme.Heading
               p={p}
               index={storyIdx}
+              flowerStyle={design.flowerStyle}
               title={isKm ? 'រឿងរ៉ាវស្នេហា និងអាល់ប៊ុមរូបភាព' : 'Our Story & Gallery'}
               dividerSrc={design.dividerImage}
             />
@@ -1012,66 +863,71 @@ export default function InvitationViewPage() {
               <p className="mt-3 text-sm text-center leading-relaxed opacity-85">{inv.loveStory}</p>
             )}
             {design.sections.gallery !== false && inv.photos && inv.photos.length > 0 && (
-              <div className="mt-5">
+              <div className="mt-6">
                 {design.galleryStyle === 'grid' ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-2 gap-3 sm:gap-4">
                     {inv.photos.map((url, idx) => (
                       <StaggerItem key={idx} index={idx}>
                         <button
+                          type="button"
                           onClick={() => setLightboxImg(url)}
-                          className="relative w-full h-64 sm:h-72 overflow-hidden rounded-2xl shadow-sm group cursor-pointer bg-[#1A1416] flex items-center justify-center"
+                          className="group block w-full bg-[#FAF7F0] p-1.5 sm:p-2 border shadow-[0_6px_20px_rgba(0,0,0,0.08)] cursor-pointer transition-transform duration-300 hover:-translate-y-0.5"
+                          style={{ borderColor: `${p.primary}48` }}
                         >
-                          <img
-                            src={url}
-                            alt=""
-                            aria-hidden
-                            className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-40 pointer-events-none"
-                          />
-                          <img
-                            src={url}
-                            alt={`Wedding photo ${idx + 1}`}
-                            className="relative z-10 max-h-full max-w-full object-contain group-hover:scale-[1.03] transition duration-500"
-                          />
+                          <div className="aspect-[4/5] w-full overflow-hidden border border-black/10 bg-[#EAE3D2]">
+                            <img
+                              src={url}
+                              alt={`Wedding photo ${idx + 1}`}
+                              loading="lazy"
+                              className="w-full h-full object-cover object-center group-hover:scale-[1.04] transition-transform duration-700"
+                            />
+                          </div>
                         </button>
                       </StaggerItem>
                     ))}
                   </div>
                 ) : design.galleryStyle === 'carousel' ? (
-                  <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-3">
+                  <div className="flex gap-3.5 overflow-x-auto snap-x snap-mandatory pb-3">
                     {inv.photos.map((url, idx) => (
                       <button
                         key={idx}
+                        type="button"
                         onClick={() => setLightboxImg(url)}
-                        className="relative snap-center shrink-0 w-72 sm:w-80 h-72 overflow-hidden rounded-2xl shadow-md border cursor-pointer bg-[#1A1416] flex items-center justify-center"
-                        style={{ borderColor: `${p.accent}66` }}
+                        className="group snap-center shrink-0 w-64 sm:w-72 bg-[#FAF7F0] p-1.5 sm:p-2 border shadow-[0_6px_20px_rgba(0,0,0,0.09)] cursor-pointer"
+                        style={{ borderColor: `${p.primary}48` }}
                       >
-                        <img
-                          src={url}
-                          alt=""
-                          aria-hidden
-                          className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-40 pointer-events-none"
-                        />
-                        <img
-                          src={url}
-                          alt={`Wedding photo ${idx + 1}`}
-                          className="relative z-10 max-h-full max-w-full object-contain hover:scale-[1.03] transition duration-500"
-                        />
+                        <div className="aspect-[4/5] w-full overflow-hidden border border-black/10 bg-[#EAE3D2]">
+                          <img
+                            src={url}
+                            alt={`Wedding photo ${idx + 1}`}
+                            loading="lazy"
+                            className="w-full h-full object-cover object-center group-hover:scale-[1.04] transition-transform duration-700"
+                          />
+                        </div>
                       </button>
                     ))}
                   </div>
+                ) : design.galleryStyle === 'editorial' ? (
+                  <KhmerEditorialGallery
+                    photos={inv.photos}
+                    inkColor={p.primary}
+                    isKm={isKm}
+                    onSelect={(src) => setLightboxImg(src)}
+                  />
                 ) : (
                   <Skiper16
                     items={inv.photos.map((url, idx) => ({
-                      src: url,
                       title: isKm
-                        ? `រូបភាពអនុស្សាវរីយ៍ទី ${toKhmerDigits(idx + 1)}`
+                        ? `រូបភាពអនុស្សាវរីយ៍ទី ${toKhmerDigits(String(idx + 1))}`
                         : `Wedding Memory ${idx + 1}`,
+                      src: url,
                     }))}
-                    accentColor={p.accent}
+                    accentColor={p.primary}
+                    isKm={isKm}
                     hintText={
                       isKm
-                        ? 'អូសចុះក្រោមដើម្បីមើលកម្រងរូបភាព (ចុចដើម្បីពង្រីក)'
-                        : 'Scroll down to browse stacked memories (tap to zoom)'
+                        ? 'អូសចុះក្រោមដើម្បីមើលរូបភាពជាន់គ្នា'
+                        : 'Scroll down to glide through our photos'
                     }
                     onSelect={(src) => setLightboxImg(src)}
                   />
@@ -1094,6 +950,7 @@ export default function InvitationViewPage() {
               <theme.Heading
                 p={p}
                 index={giftIdx}
+                flowerStyle={design.flowerStyle}
                 title={isKm ? 'ប្រអប់ចំណងដៃអាពាហ៍ពិពាហ៍ (KHQR)' : 'Digital Gift Envelope (KHQR)'}
               />
               <p className="mt-2 text-xs opacity-80 max-w-md mx-auto text-center">{inv.giftBox.note}</p>
@@ -1146,6 +1003,7 @@ export default function InvitationViewPage() {
             <theme.Heading
               p={p}
               index={rsvpIdx}
+              flowerStyle={design.flowerStyle}
               title={isKm ? 'បញ្ជាក់ការចូលរួម (RSVP)' : 'Confirm Attendance (RSVP)'}
             />
             {rsvpSent ? (
@@ -1242,6 +1100,7 @@ export default function InvitationViewPage() {
             <theme.Heading
               p={p}
               index={guestbookIdx}
+              flowerStyle={design.flowerStyle}
               icon={<MessageSquareHeart className="w-5 h-5" />}
               title={isKm ? 'សៀវភៅជូនពរ' : 'Guest Book Wishes'}
             />
@@ -1284,9 +1143,14 @@ export default function InvitationViewPage() {
         )}
 
         {/* Closing Khmer Ornament */}
-        <RevealSection className="text-center pt-4">
-          <RevealOrnament src="/images/divider_6.png" alt="Khmer Ornament" className="w-48 mx-auto opacity-80" />
-          <p className="mt-3 text-xs opacity-70">
+        <RevealSection className="text-center pt-4 pb-6">
+          <KhmerCenterCrest
+            color="#F5F1E6"
+            flowerStyle={design.flowerStyle}
+            compact
+            className="my-2! opacity-85"
+          />
+          <p className="mt-2 text-xs text-white/85">
             {isKm ? 'សូមអរគុណដ៏ជ្រាលជ្រៅសម្រាប់វត្តមានដ៏ឧត្តុង្គឧត្តមរបស់លោកអ្នក' : 'Thank you for celebrating with us'}
           </p>
         </RevealSection>
@@ -1325,87 +1189,39 @@ export default function InvitationViewPage() {
                 </button>
               </div>
 
-              {/* 1. Page Layout Mode */}
+              {/* 1. Khmer Flower & Kbach Ornament Switcher */}
               <div>
                 <div className="text-xs font-semibold text-[#7A1C24] mb-2">
-                  ១. ទម្រង់ទំព័រ (Page Layout Mode)
+                  ១. ក្បាច់ផ្កាខ្មែរ (Khmer Flower Style — ៦ ជម្រើស)
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  {PAGE_LAYOUT_STYLES.map((st) => {
-                    const active = activeLayout === st.id;
-                    return (
-                      <button
-                        key={st.id}
-                        type="button"
-                        onClick={() => updateLiveDesign({ pageLayout: st.id })}
-                        className={`p-2.5 rounded-xl border text-left text-xs transition cursor-pointer ${
-                          active
-                            ? 'border-[#7A1C24] bg-[#FBF4EE] font-bold text-[#7A1C24]'
-                            : 'border-[#EDE3DA] hover:border-[#C9A25B]'
-                        }`}
-                      >
-                        <div className="truncate">{st.label}</div>
-                        <div className="text-[10px] opacity-65 truncate">{st.subtitle}</div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* 1B. ChungDoi Cover Style Switcher */}
-              <div>
-                <div className="text-xs font-semibold text-[#7A1C24] mb-2">
-                  ១.២ ទម្រង់គម្របធៀបការ (ChungDoi Cover Style)
-                </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {COVER_STYLE_OPTIONS.map((opt) => {
-                    const active = design.coverStyle === opt.id;
+                  {KHMER_FLOWER_STYLES.map((opt) => {
+                    const active = design.flowerStyle === opt.id;
                     return (
                       <button
                         key={opt.id}
                         type="button"
-                        onClick={() => updateLiveDesign({ coverStyle: opt.id })}
-                        className={`p-2 rounded-xl border text-left text-[11px] transition cursor-pointer ${
+                        onClick={() => updateLiveDesign({ flowerStyle: opt.id })}
+                        className={`p-2 rounded-xl border text-center transition cursor-pointer flex flex-col items-center ${
                           active
                             ? 'border-[#7A1C24] bg-[#FBF4EE] font-bold text-[#7A1C24]'
-                            : 'border-[#EDE3DA] hover:border-[#C9A25B]'
+                            : 'border-[#EDE3DA] bg-[#F5F1E6]/50 hover:border-[#C9A25B]'
                         }`}
                       >
-                        <div className="truncate">{opt.label}</div>
+                        <KhmerCenterCrest
+                          color={p.primary}
+                          flowerStyle={opt.id}
+                          compact
+                          className="my-0! mb-1! scale-75"
+                        />
+                        <div className="text-[11px] truncate w-full">{opt.label}</div>
                       </button>
                     );
                   })}
                 </div>
               </div>
 
-              {/* 1C. Section Theme Switcher (restyles countdown, agenda, gift, RSVP...) */}
-              <div>
-                <div className="text-xs font-semibold text-[#7A1C24] mb-2">
-                  ១.៣ {isKm ? 'ស្ទីលផ្នែកខាងក្នុង' : 'Section Style'} (Countdown · Agenda · RSVP)
-                </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {SECTION_THEME_OPTIONS.map((opt) => {
-                    const active = (design.sectionTheme || 'auto') === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => updateLiveDesign({ sectionTheme: opt.id })}
-                        className={`p-2 rounded-xl border text-left text-[11px] transition cursor-pointer ${
-                          active
-                            ? 'border-[#7A1C24] bg-[#FBF4EE] font-bold text-[#7A1C24]'
-                            : 'border-[#EDE3DA] hover:border-[#C9A25B]'
-                        }`}
-                      >
-                        <div className="truncate">{opt.label}</div>
-                        <div className="text-[10px] opacity-65 truncate">{opt.subtitle}</div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* 2. ChungDoi Templates Switcher */}
+              {/* 2. Templates Switcher */}
               {allTemplates.length > 0 && (
                 <div>
                   <div className="text-xs font-semibold text-[#7A1C24] mb-2">
@@ -1423,6 +1239,7 @@ export default function InvitationViewPage() {
                             updateLiveDesign({
                               colorPreset: 'default',
                               coverStyle: inferCoverStyleForTemplate(tpl.id),
+                              flowerStyle: inferFlowerStyleForTemplate(tpl.id),
                             });
                           }}
                           className={`p-2 rounded-xl border text-left text-[11px] flex items-center gap-2 transition cursor-pointer ${
@@ -1475,11 +1292,12 @@ export default function InvitationViewPage() {
                   <div className="text-xs font-semibold text-[#7A1C24] mb-1.5">
                     ៤. អាល់ប៊ុមរូបភាព (Gallery Mode)
                   </div>
-                  <div className="grid grid-cols-3 gap-1.5">
+                  <div className="grid grid-cols-2 gap-1.5">
                     {(
                       [
-                        { id: 'skiper16', label: 'Skiper16' },
-                        { id: 'grid', label: 'ក្រឡា Grid' },
+                        { id: 'skiper16', label: 'កាតជាន់អូស (Scroll)' },
+                        { id: 'editorial', label: 'កូឡាជអាល់ប៊ុម' },
+                        { id: 'grid', label: 'ក្រឡា ២ ជួរ' },
                         { id: 'carousel', label: 'អូស Story' },
                       ] as const
                     ).map((g) => (
@@ -1499,25 +1317,21 @@ export default function InvitationViewPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-3">
                   <div>
-                    <div className="text-xs font-semibold text-[#7A1C24] mb-1.5">រាប់ថយក្រោយ</div>
-                    <div className="grid grid-cols-3 gap-1">
-                      {(
-                        [
-                          { id: 'boxes', label: 'ប្រអប់' },
-                          { id: 'circles', label: 'រង្វង់' },
-                          { id: 'minimal', label: 'ស្អាត' },
-                        ] as const
-                      ).map((c) => (
+                    <div className="text-xs font-semibold text-[#7A1C24] mb-1.5">
+                      រាប់ថយក្រោយ (៦ ជម្រើស)
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {COUNTDOWN_STYLE_OPTIONS.map((c) => (
                         <button
                           key={c.id}
                           type="button"
                           onClick={() => updateLiveDesign({ countdownStyle: c.id })}
-                          className={`py-1 rounded-lg text-[10px] font-semibold border cursor-pointer ${
+                          className={`py-1.5 px-2 rounded-xl text-[11px] font-semibold border cursor-pointer truncate ${
                             design.countdownStyle === c.id
                               ? 'bg-[#7A1C24] text-white border-[#7A1C24]'
-                              : 'bg-white border-[#E5D8CE]'
+                              : 'bg-white border-[#E5D8CE] text-[#4B3B3D]'
                           }`}
                         >
                           {c.label}
@@ -1526,22 +1340,19 @@ export default function InvitationViewPage() {
                     </div>
                   </div>
                   <div>
-                    <div className="text-xs font-semibold text-[#7A1C24] mb-1.5">កម្មវិធី</div>
-                    <div className="grid grid-cols-2 gap-1">
-                      {(
-                        [
-                          { id: 'cards', label: 'កាត' },
-                          { id: 'timeline', label: 'ខ្សែ' },
-                        ] as const
-                      ).map((a) => (
+                    <div className="text-xs font-semibold text-[#7A1C24] mb-1.5">
+                      កម្មវិធី (៥ ជម្រើស)
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {AGENDA_STYLE_OPTIONS.map((a) => (
                         <button
                           key={a.id}
                           type="button"
                           onClick={() => updateLiveDesign({ agendaStyle: a.id })}
-                          className={`py-1 rounded-lg text-[10px] font-semibold border cursor-pointer ${
+                          className={`py-1.5 px-2 rounded-xl text-[11px] font-semibold border cursor-pointer truncate ${
                             design.agendaStyle === a.id
                               ? 'bg-[#7A1C24] text-white border-[#7A1C24]'
-                              : 'bg-white border-[#E5D8CE]'
+                              : 'bg-white border-[#E5D8CE] text-[#4B3B3D]'
                           }`}
                         >
                           {a.label}
@@ -1551,25 +1362,6 @@ export default function InvitationViewPage() {
                   </div>
                 </div>
 
-                <div>
-                  <div className="text-xs font-semibold text-[#7A1C24] mb-1.5">ក្បាច់លម្អខ្មែរ</div>
-                  <div className="grid grid-cols-5 gap-1.5">
-                    {KHMER_DIVIDERS.map((d) => (
-                      <button
-                        key={d.id}
-                        type="button"
-                        onClick={() => updateLiveDesign({ dividerImage: d.src })}
-                        className={`p-1.5 rounded-lg border cursor-pointer ${
-                          design.dividerImage === d.src
-                            ? 'border-[#7A1C24] bg-[#FBF4EE]'
-                            : 'border-[#EDE3DA]'
-                        }`}
-                      >
-                        <img src={d.src} alt={d.label} className="h-4 w-full object-contain" />
-                      </button>
-                    ))}
-                  </div>
-                </div>
               </div>
 
               {/* Save or Create CTA */}
@@ -1619,33 +1411,84 @@ export default function InvitationViewPage() {
         </button>
       )}
 
-      {/* Animated Photo Lightbox */}
+      {/* Animated Photo Lightbox with Prev / Next Navigation */}
       <AnimatePresence>
-        {lightboxImg && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4"
-            onClick={() => setLightboxImg(null)}
-          >
-            <button
+        {lightboxImg && (() => {
+          const allPhotos = inv.photos || [];
+          const currentIdx = allPhotos.indexOf(lightboxImg);
+          const hasNav = allPhotos.length > 1 && currentIdx !== -1;
+          const goPrev = () => {
+            if (!hasNav) return;
+            setLightboxImg(allPhotos[(currentIdx - 1 + allPhotos.length) % allPhotos.length]);
+          };
+          const goNext = () => {
+            if (!hasNav) return;
+            setLightboxImg(allPhotos[(currentIdx + 1) % allPhotos.length]);
+          };
+
+          return (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-50 bg-black/90 backdrop-blur-xs flex items-center justify-center p-4"
               onClick={() => setLightboxImg(null)}
-              className="absolute top-5 right-5 p-2 rounded-full bg-white/10 text-white hover:bg-white/20"
             >
-              <X className="w-6 h-6" />
-            </button>
-            <motion.img
-              initial={{ scale: 0.88, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              transition={{ duration: 0.35, ease: LUXURY_EASE }}
-              src={lightboxImg}
-              alt="Full screen wedding photo"
-              className="max-h-[92vh] max-w-[95vw] w-auto h-auto object-contain rounded-2xl shadow-2xl"
-            />
-          </motion.div>
-        )}
+              <button
+                type="button"
+                onClick={() => setLightboxImg(null)}
+                className="absolute top-5 right-5 p-2 rounded-full bg-white/10 text-white hover:bg-white/25 cursor-pointer"
+                aria-label="Close"
+              >
+                <X className="w-6 h-6" />
+              </button>
+
+              {hasNav && (
+                <>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      goPrev();
+                    }}
+                    className="absolute left-3 sm:left-6 p-2.5 rounded-full bg-white/12 text-white hover:bg-white/25 cursor-pointer"
+                    aria-label="Previous photo"
+                  >
+                    <ChevronLeft className="w-6 h-6" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      goNext();
+                    }}
+                    className="absolute right-3 sm:right-6 p-2.5 rounded-full bg-white/12 text-white hover:bg-white/25 cursor-pointer"
+                    aria-label="Next photo"
+                  >
+                    <ChevronRight className="w-6 h-6" />
+                  </button>
+                  <div className="absolute bottom-5 left-1/2 -translate-x-1/2 px-3.5 py-1 rounded-full bg-white/12 text-white text-xs font-medium">
+                    {isKm
+                      ? `${toKhmerDigits(String(currentIdx + 1))} / ${toKhmerDigits(String(allPhotos.length))}`
+                      : `${currentIdx + 1} / ${allPhotos.length}`}
+                  </div>
+                </>
+              )}
+
+              <motion.img
+                key={lightboxImg}
+                initial={{ scale: 0.92, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.92, opacity: 0 }}
+                transition={{ duration: 0.25, ease: LUXURY_EASE }}
+                src={lightboxImg}
+                alt="Full screen wedding photo"
+                onClick={(e) => e.stopPropagation()}
+                className="max-h-[86vh] max-w-[92vw] w-auto h-auto object-contain rounded-sm border-4 border-[#FAF7F0] shadow-2xl"
+              />
+            </motion.div>
+          );
+        })()}
       </AnimatePresence>
     </div>
   );

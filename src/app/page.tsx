@@ -21,13 +21,17 @@ import { motion } from 'framer-motion';
 import { useSite } from '@/context/SiteContext';
 import TemplateCard from '@/components/TemplateCard';
 import { CouplePhotoFrame } from '@/components/CouplePhotoFrame';
+import {
+  inferFlowerStyleForTemplate,
+  KhmerCenterCrest,
+  KhmerPaperCard,
+} from '@/components/KhmerStationeryFrame';
 import { LUXURY_EASE, RevealSection, StaggerItem } from '@/components/MotionPrimitives';
 
 export default function HomePage() {
   const { bootstrap } = useSite();
   const settings = bootstrap?.settings;
   const templates = bootstrap?.templates || [];
-  const pricing = bootstrap?.pricing || [];
   const faqs = bootstrap?.faqs || [];
   const guides = bootstrap?.guides || [];
 
@@ -308,39 +312,45 @@ export default function HomePage() {
                 transition={{ duration: 0.45, ease: LUXURY_EASE }}
                 className="w-full max-w-md rounded-3xl p-8 shadow-xl border text-center"
                 style={{
-                  backgroundColor: activeDemo.palette.bg,
-                  borderColor: activeDemo.palette.accent,
+                  backgroundColor: activeDemo.palette.primary,
+                  borderColor: activeDemo.palette.primary,
+                  backgroundImage:
+                    'radial-gradient(circle at 50% 0%, rgba(255,255,255,0.12), rgba(0,0,0,0.24) 100%)',
                 }}
               >
-                <div
-                  className="rounded-2xl p-8 border transition-all duration-300"
-                  style={{
-                    backgroundColor: activeDemo.palette.surface,
-                    borderColor: `${activeDemo.palette.accent}88`,
-                  }}
+                <KhmerPaperCard
+                  inkColor={activeDemo.palette.primary}
+                  paperColor="#F5F1E6"
+                  flowerStyle={inferFlowerStyleForTemplate(activeDemo.id)}
+                  compact
+                  className="text-center"
                 >
-                  <div className="text-xs" style={{ color: activeDemo.palette.muted }}>
-                    សិរីមង្គលអាពាហ៍ពិពាហ៍
+                  <div className="grid grid-cols-2 gap-3 text-[11px] text-[#5A6475]">
+                    <div>ឪពុកម្តាយកូនកំលោះ</div>
+                    <div>ឪពុកម្តាយកូនក្រមុំ</div>
+                  </div>
+                  <KhmerCenterCrest
+                    color={activeDemo.palette.primary}
+                    flowerStyle={inferFlowerStyleForTemplate(activeDemo.id)}
+                    compact
+                    className="my-3!"
+                  />
+                  <div
+                    className="font-khmer-display text-base sm:text-lg"
+                    style={{ color: '#4A5568' }}
+                  >
+                    មានកិត្តិយសសូមគោរពអញ្ជើញ
                   </div>
                   <div
-                    className="mt-4 font-khmer-display text-2xl sm:text-3xl"
+                    className="mt-2 font-khmer-display text-2xl sm:text-3xl"
                     style={{ color: activeDemo.palette.primary }}
                   >
                     សុខ ដារ៉ា &amp; ចាន់ សុខា
                   </div>
-                  <div className="mt-3 text-xs font-medium" style={{ color: activeDemo.palette.text }}>
+                  <div className="mt-2.5 text-xs font-medium text-[#5A6475]">
                     ១៨ វិច្ឆិកា ២០២៦ · មជ្ឈមណ្ឌលកោះពេជ្រ
                   </div>
-                  <div
-                    className="mt-6 w-12 h-12 mx-auto rounded-full flex items-center justify-center text-white text-base border-2 shadow"
-                    style={{
-                      backgroundColor: activeDemo.palette.primary,
-                      borderColor: activeDemo.palette.accent,
-                    }}
-                  >
-                    {activeDemo.sealText || '♥'}
-                  </div>
-                </div>
+                </KhmerPaperCard>
               </motion.div>
             </RevealSection>
           </div>
@@ -415,85 +425,6 @@ export default function HomePage() {
               </div>
             </div>
           )}
-        </div>
-      </section>
-
-      {/* PRICING */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14" id="pricing">
-        <div className="text-center max-w-2xl mx-auto mb-10">
-          <span className="text-xs font-semibold text-[#7A1C24]">តម្លៃសមរម្យ</span>
-          <h2 className="mt-2 font-khmer-display text-2xl sm:text-3xl text-[#2B1B1D]">
-            បង់ប្រាក់តែម្តង ប្រើប្រាស់ជារៀងរហូត
-          </h2>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {pricing.map((plan) => (
-            <div
-              key={plan.id}
-              className={`rounded-3xl p-7 border flex flex-col justify-between ${plan.highlighted
-                ? 'bg-[#2B1B1D] text-white border-[#C9A25B] shadow-xl'
-                : 'bg-white text-[#2B1B1D] border-[#EDE3DA] shadow-sm'
-                }`}
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-bold text-lg">{plan.name}</h3>
-                  {plan.badge && (
-                    <span
-                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${plan.highlighted
-                        ? 'bg-[#C9A25B] text-[#2B1B1D]'
-                        : 'bg-[#F5E8E6] text-[#7A1C24]'
-                        }`}
-                    >
-                      {plan.badge}
-                    </span>
-                  )}
-                </div>
-                <div className="mt-4 flex items-baseline gap-2">
-                  <span className="text-3xl font-bold">{plan.price}</span>
-                  {plan.localPrice && (
-                    <span
-                      className={`text-xs ${plan.highlighted ? 'text-[#D6C3BE]' : 'text-[#8B7376]'
-                        }`}
-                    >
-                      ({plan.localPrice})
-                    </span>
-                  )}
-                </div>
-                <p
-                  className={`mt-1 text-xs ${plan.highlighted ? 'text-[#D6C3BE]' : 'text-[#6E5659]'
-                    }`}
-                >
-                  {plan.period}
-                </p>
-
-                <ul className="mt-6 space-y-2.5 text-sm">
-                  {(plan.features || []).map((feat, i) => (
-                    <li key={i} className="flex items-start gap-2">
-                      <Check
-                        className={`w-4 h-4 mt-1 shrink-0 ${plan.highlighted ? 'text-[#E5C687]' : 'text-[#7A1C24]'
-                          }`}
-                      />
-                      <span className={plan.highlighted ? 'text-[#F3EAE6]' : 'text-[#4B3B3D]'}>
-                        {feat}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <Link
-                href="/create"
-                className={`mt-8 block text-center py-3 rounded-full text-sm font-semibold transition ${plan.highlighted
-                  ? 'bg-[#C9A25B] hover:bg-[#b89048] text-[#2B1B1D]'
-                  : 'bg-[#7A1C24] hover:bg-[#5C1219] text-white'
-                  }`}
-              >
-                ចាប់ផ្តើមឥឡូវនេះ
-              </Link>
-            </div>
-          ))}
         </div>
       </section>
 

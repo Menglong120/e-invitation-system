@@ -469,6 +469,22 @@ export async function incrementInvitationViews(id: string, views: number): Promi
   }
 }
 
+export async function updateInvitationStatusDirect(
+  id: string,
+  status: Invitation['status']
+): Promise<string> {
+  const supabase = getSupabaseAdmin();
+  const updatedAt = new Date().toISOString();
+  const { error } = await supabase
+    .from('invitations')
+    .update({ status, updated_at: updatedAt })
+    .eq('id', id);
+  if (error) {
+    throw new Error(`[supabase:invitations] failed to update status: ${error.message}`);
+  }
+  return updatedAt;
+}
+
 export async function saveDb(data: Database): Promise<void> {
   await ensureInitialized();
   const supabase = getSupabaseAdmin();

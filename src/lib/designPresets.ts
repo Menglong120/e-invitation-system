@@ -1,9 +1,36 @@
 import type {
+  AgendaStyle,
   ChungDoiCoverStyle,
+  CountdownStyle,
   DesignOptions,
   InvitationPageLayout,
   TemplatePalette,
 } from '@/types';
+
+export const COUNTDOWN_STYLE_OPTIONS: {
+  id: CountdownStyle;
+  label: string;
+  subtitle: string;
+}[] = [
+  { id: 'boxes', label: 'ប្រអប់ប្រពៃណី', subtitle: 'Double-line boxes' },
+  { id: 'circles', label: 'រង្វង់មាស', subtitle: 'Royal double circles' },
+  { id: 'minimal', label: 'ជួរស្អាត', subtitle: 'Minimal typographic strip' },
+  { id: 'diamonds', label: 'ពេជ្រខ្មែរ', subtitle: 'Rotated diamond frames' },
+  { id: 'arch', label: 'ខ្លោងទ្វារកោង', subtitle: 'Temple arch plaques' },
+  { id: 'solid-royal', label: 'ពណ៌រាជវាំង', subtitle: 'Bold royal ink tiles' },
+];
+
+export const AGENDA_STYLE_OPTIONS: {
+  id: AgendaStyle;
+  label: string;
+  subtitle: string;
+}[] = [
+  { id: 'timeline', label: 'ខ្សែពេជ្រប្រពៃណី', subtitle: 'Diamond spine timeline' },
+  { id: 'cards', label: 'ប្រអប់កាតប្រណីត', subtitle: 'Framed agenda cards' },
+  { id: 'numbered', label: 'លេខរៀងខ្មែរ', subtitle: 'Khmer numbered badges' },
+  { id: 'centered', label: 'កណ្តាលរាជវាំង', subtitle: 'Centered royal program' },
+  { id: 'two-column', label: 'ក្រឡា ២ ជួរ', subtitle: '2-column grid cards' },
+];
 
 export const COVER_STYLE_OPTIONS: {
   id: ChungDoiCoverStyle;
@@ -155,14 +182,15 @@ export const DEFAULT_DESIGN: Required<DesignOptions> = {
   pageLayout: 'classic-khmer',
   coverStyle: 'khmer-gold-frame',
   sectionTheme: 'auto',
+  flowerStyle: 'pkha-chhouk',
   countdownStyle: 'boxes',
-  agendaStyle: 'cards',
+  agendaStyle: 'timeline',
   colorPreset: 'default',
-  backdropStyle: 'botanical',
-  cardStyle: 'rounded',
+  backdropStyle: 'linen',
+  cardStyle: 'sharp',
   galleryStyle: 'skiper16',
   dividerImage: '/images/divider_2.png',
-  showPetals: true,
+  showPetals: false,
   sections: {
     countdown: true,
     agenda: true,
